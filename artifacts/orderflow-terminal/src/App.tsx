@@ -8,6 +8,7 @@ import LiquidationAnalytics from '@/components/liquidation-analytics';
 import MarketRegimeDetector from '@/components/market-regime-detector';
 import MoveRadar from '@/components/move-radar';
 import OpenInterestScreener from '@/components/open-interest-screener';
+import VolumeProfile3D from '@/components/volume-profile-3d';
 import type { IcebergAlert } from '@/hooks/use-iceberg-engine';
 import { useBinanceMarket, useMarketPulse, usePerpetualSymbols, type Candle, type ContractType, type DepthLevel, type LevelExecution, type Liquidation, type MarketStatus, type SymbolInfo, type Trade } from '@/hooks/use-binance-market';
 import { analyzeAbsorption, buildSwingLiquidity, buildVolumeProfile, buildVwapBands, detectCurrentPressureDivergence, detectDivergences, detectFlowEvents, stackedImbalance, type AbsorptionZone, type Divergence, type DivergenceType, type FlowEvent, type PressureDivergenceSnapshot, type SwingLiquidity } from '@/utils/orderflow';
@@ -208,6 +209,469 @@ type ChartScale = 'linear' | 'log';
 type IndicatorKey = 'icebergOrders' | 'sessionVwap' | 'liquidityWalls' | 'poc' | 'volumeProfile' | 'absorptionZones';
 type IndicatorVisibility = Record<IndicatorKey, boolean>;
 type OverlayLabel = { key: string; x: number; y: number; text: string; tone: 'bull' | 'bear' | 'amber' | 'cyan'; priority: number; width: number; rail?: boolean; kind?: 'absorption' | 'wall' | 'contact'; anchorX?: number; anchorY?: number };
+type ChartRectangle = {
+  id: number;
+  startBar: number;
+  endBar: number;
+  startPrice: number;
+  endPrice: number;
+  borderColor: string;
+  borderWidth: number;
+  borderStyle: 'solid' | 'dashed' | 'dotted';
+  fillColor: string;
+  fillOpacity: number;
+  middleColor: string;
+  middleWidth: number;
+  middleStyle: 'solid' | 'dashed' | 'dotted';
+  showMiddle: boolean;
+  extendLeft: boolean;
+  extendRight: boolean;
+};
+type ChartDrawingConfig = { enabled: boolean; visibleStart: number; visibleEnd: number; width: number; height: number; pad: { l: number; r: number; t: number; b: number }; min: number; max: number; span: number; xStep: number; candleCount: number };
+type DrawingDrag = { pointerId: number; startX: number; startY: number; startBar: number; startPrice: number; rectangle: ChartRectangle; mode: 'draw' | 'move' | 'resize'; handle?: string };
+
+function useChartDrawingTools(config: ChartDrawingConfig, symbol: string, interval: string) {
+  const [drawingTool, setDrawingTool] = useState<'cursor' | 'rectangle'>('cursor');
+  const [rectangles, setRectangles] = useState<ChartRectangle[]>([]);
+  const [draft, setDraft] = useState<ChartRectangle | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const configRef = useRef(config);
+  const toolRef = useRef(drawingTool);
+  const rectanglesRef = useRef(rectangles);
+  const draftRef = useRef(draft);
+  const selectedIdRef = useRef(selectedId);
+  const settingsOpenRef = useRef(settingsOpen);
+  const dragRef = useRef<DrawingDrag | null>(null);
+  const nextIdRef = useRef(0);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const settingsPanelRef = useRef<HTMLDivElement | null>(null);
+  const overlayRef = useRef<SVGGElement | null>(null);
+  configRef.current = config;
+  toolRef.current = drawingTool;
+  rectanglesRef.current = rectangles;
+  draftRef.current = draft;
+  selectedIdRef.current = selectedId;
+  settingsOpenRef.current = settingsOpen;
+
+  useEffect(() => {
+    setRectangles([]);
+    setDraft(null);
+    setSelectedId(null);
+    setSettingsOpen(false);
+    toolRef.current = 'cursor';
+    setDrawingTool('cursor');
+  }, [symbol, interval]);
+
+  useEffect(() => {
+    if (!config.enabled) return undefined;
+    const surface = document.querySelector<HTMLElement>('.chart-surface');
+    const svg = surface?.querySelector<SVGSVGElement>('.candle-svg');
+    if (!surface || !svg) return undefined;
+
+    const toolbar = document.createElement('div');
+    toolbar.className = 'chart-drawing-toolbar';
+    toolbar.setAttribute('role', 'toolbar');
+    toolbar.setAttribute('aria-label', 'Chart drawing tools');
+    const cursorButton = document.createElement('button');
+    cursorButton.type = 'button';
+    cursorButton.className = 'chart-drawing-tool';
+    cursorButton.title = 'Cursor / pan';
+    cursorButton.setAttribute('aria-label', 'Cursor and pan');
+    cursorButton.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 3 14 10-7 1-3 7L5 3Z"/></svg>';
+    cursorButton.dataset.tool = 'cursor';
+    const rectangleButton = document.createElement('button');
+    rectangleButton.type = 'button';
+    rectangleButton.className = 'chart-drawing-tool';
+    rectangleButton.title = 'Rectangle';
+    rectangleButton.setAttribute('aria-label', 'Rectangle drawing tool');
+    rectangleButton.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="1"/><path d="M4 12h16"/></svg>';
+    rectangleButton.dataset.tool = 'rectangle';
+    const settingsButton = document.createElement('button');
+    settingsButton.type = 'button';
+    settingsButton.className = 'chart-drawing-tool';
+    settingsButton.title = 'Rectangle settings';
+    settingsButton.setAttribute('aria-label', 'Rectangle settings');
+    settingsButton.setAttribute('aria-expanded', 'false');
+    settingsButton.hidden = true;
+    settingsButton.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4 1.4-1.1a8 8 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a8 8 0 0 1 0 2Z" transform="translate(-1 -1) scale(.96)"/></svg>';
+    const deleteButton = document.createElement('button');
+    deleteButton.type = 'button';
+    deleteButton.className = 'chart-drawing-tool danger';
+    deleteButton.title = 'Delete selected rectangle';
+    deleteButton.setAttribute('aria-label', 'Delete selected rectangle');
+    deleteButton.hidden = true;
+    deleteButton.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>';
+    const settingsPanel = document.createElement('div');
+    settingsPanel.className = 'chart-drawing-settings';
+    settingsPanel.setAttribute('role', 'group');
+    settingsPanel.setAttribute('aria-label', 'Rectangle properties');
+    settingsPanel.innerHTML = '<div class="chart-drawing-settings-head"><strong>RECTANGLE SETTINGS</strong><small>STYLE · COORDINATES</small></div><div class="chart-drawing-settings-grid"><label>Border color<input type="color" data-setting="borderColor"></label><label>Fill color<input type="color" data-setting="fillColor"></label><label>Border width<select data-setting="borderWidth"><option value="1">1 px</option><option value="2">2 px</option><option value="3">3 px</option><option value="4">4 px</option></select></label><label>Border style<select data-setting="borderStyle"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option></select></label><label class="chart-drawing-range">Fill opacity <output data-opacity-output></output><input type="range" min="0" max="100" step="1" data-setting="fillOpacity"></label><label class="chart-drawing-check"><input type="checkbox" data-setting="showMiddle"> Show middle line</label><label>Middle line color<input type="color" data-setting="middleColor"></label><label>Middle line width<select data-setting="middleWidth"><option value="1">1 px</option><option value="2">2 px</option><option value="3">3 px</option></select></label><label>Middle line style<select data-setting="middleStyle"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option></select></label><label class="chart-drawing-check"><input type="checkbox" data-setting="extendLeft"> Extend left</label><label class="chart-drawing-check"><input type="checkbox" data-setting="extendRight"> Extend right</label><label>Left bar<input type="number" step="0.1" data-setting="startBar"></label><label>Right bar<input type="number" step="0.1" data-setting="endBar"></label><label>Top price<input type="number" step="any" data-setting="startPrice"></label><label>Bottom price<input type="number" step="any" data-setting="endPrice"></label></div>';
+    toolbar.append(cursorButton, rectangleButton, settingsButton, deleteButton, settingsPanel);
+    surface.append(toolbar);
+
+    const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    overlay.setAttribute('class', 'user-drawing-layer');
+    svg.append(overlay);
+    toolbarRef.current = toolbar;
+    settingsPanelRef.current = settingsPanel;
+    overlayRef.current = overlay;
+
+    const pointFromEvent = (event: PointerEvent) => {
+      const current = configRef.current;
+      const bounds = svg.getBoundingClientRect();
+      const rawX = ((event.clientX - bounds.left) / bounds.width) * current.width;
+      const rawY = ((event.clientY - bounds.top) / bounds.height) * current.height;
+      const x = Math.max(current.pad.l, Math.min(current.width - current.pad.r, rawX));
+      const y = Math.max(current.pad.t, Math.min(current.height - current.pad.b, rawY));
+      return {
+        x,
+        y,
+        bar: current.visibleStart + (x - current.pad.l) / current.xStep - 0.5,
+        price: current.max - ((y - current.pad.t) / (current.height - current.pad.t - current.pad.b)) * current.span,
+      };
+    };
+    const consume = (event: PointerEvent) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const eventTarget = event.target instanceof Element ? event.target : null;
+      const shapeTarget = eventTarget?.closest('[data-user-drawing]');
+      if (shapeTarget && toolRef.current === 'cursor') {
+        consume(event);
+        const id = Number(shapeTarget.getAttribute('data-user-drawing'));
+        const rectangle = rectanglesRef.current.find((item) => item.id === id);
+        if (!rectangle) return;
+        const point = pointFromEvent(event);
+        const handle = eventTarget?.closest('[data-user-handle]')?.getAttribute('data-user-handle') ?? undefined;
+        dragRef.current = {
+          pointerId: event.pointerId,
+          startX: point.x,
+          startY: point.y,
+          startBar: point.bar,
+          startPrice: point.price,
+          rectangle,
+          mode: handle ? 'resize' : 'move',
+          handle,
+        };
+        svg.setPointerCapture(event.pointerId);
+        setSelectedId(id);
+        selectedIdRef.current = id;
+        setSettingsOpen(false);
+        settingsOpenRef.current = false;
+        draftRef.current = rectangle;
+        setDraft(rectangle);
+        return;
+      }
+      if (toolRef.current !== 'rectangle') return;
+      const current = configRef.current;
+      const point = pointFromEvent(event);
+      if (point.x <= current.pad.l || point.x >= current.width - current.pad.r || point.y <= current.pad.t || point.y >= current.height - current.pad.b) return;
+      consume(event);
+      const rectangle: ChartRectangle = {
+        id: nextIdRef.current++,
+        startBar: point.bar,
+        endBar: point.bar,
+        startPrice: point.price,
+        endPrice: point.price,
+        borderColor: '#60a5fa',
+        borderWidth: 1,
+        borderStyle: 'solid',
+        fillColor: '#3b82f6',
+        fillOpacity: 12,
+        middleColor: '#93c5fd',
+        middleWidth: 1,
+        middleStyle: 'solid',
+        showMiddle: false,
+        extendLeft: false,
+        extendRight: false,
+      };
+      dragRef.current = { pointerId: event.pointerId, startX: point.x, startY: point.y, startBar: point.bar, startPrice: point.price, rectangle, mode: 'draw' };
+      svg.setPointerCapture(event.pointerId);
+      setSelectedId(null);
+      selectedIdRef.current = null;
+      setSettingsOpen(false);
+      settingsOpenRef.current = false;
+      draftRef.current = rectangle;
+      setDraft(rectangle);
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      consume(event);
+      const point = pointFromEvent(event);
+      let rectangle = drag.rectangle;
+      if (drag.mode === 'draw') {
+        rectangle = { ...rectangle, endBar: point.bar, endPrice: point.price };
+      } else if (drag.mode === 'move') {
+        const barDelta = point.bar - drag.startBar;
+        const priceDelta = point.price - drag.startPrice;
+        rectangle = {
+          ...rectangle,
+          startBar: drag.rectangle.startBar + barDelta,
+          endBar: drag.rectangle.endBar + barDelta,
+          startPrice: drag.rectangle.startPrice + priceDelta,
+          endPrice: drag.rectangle.endPrice + priceDelta,
+        };
+      } else {
+        const minimumPriceGap = Math.max(configRef.current.span * 0.0001, Number.EPSILON);
+        rectangle = { ...rectangle };
+        if (drag.handle?.includes('w')) rectangle.startBar = Math.min(point.bar, rectangle.endBar - 0.25);
+        if (drag.handle?.includes('e')) rectangle.endBar = Math.max(point.bar, rectangle.startBar + 0.25);
+        if (drag.handle?.includes('n')) rectangle.startPrice = Math.max(point.price, rectangle.endPrice + minimumPriceGap);
+        if (drag.handle?.includes('s')) rectangle.endPrice = Math.min(point.price, rectangle.startPrice - minimumPriceGap);
+      }
+      draftRef.current = rectangle;
+      setDraft(rectangle);
+    };
+    const onPointerUp = (event: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      consume(event);
+      const point = pointFromEvent(event);
+      let rectangle = draftRef.current ?? drag.rectangle;
+      if (drag.mode === 'draw') {
+        rectangle = {
+          ...rectangle,
+          startBar: Math.min(rectangle.startBar, point.bar),
+          endBar: Math.max(rectangle.startBar, point.bar),
+          startPrice: Math.max(rectangle.startPrice, point.price),
+          endPrice: Math.min(rectangle.startPrice, point.price),
+        };
+        if (Math.abs(point.x - drag.startX) >= 4 && Math.abs(point.y - drag.startY) >= 4) {
+          setRectangles((current) => [...current, rectangle]);
+          setSelectedId(rectangle.id);
+          selectedIdRef.current = rectangle.id;
+          setDrawingTool('cursor');
+          toolRef.current = 'cursor';
+        }
+      } else {
+        if (drag.mode === 'move') {
+          const barDelta = point.bar - drag.startBar;
+          const priceDelta = point.price - drag.startPrice;
+          rectangle = {
+            ...drag.rectangle,
+            startBar: drag.rectangle.startBar + barDelta,
+            endBar: drag.rectangle.endBar + barDelta,
+            startPrice: drag.rectangle.startPrice + priceDelta,
+            endPrice: drag.rectangle.endPrice + priceDelta,
+          };
+        } else {
+          rectangle = { ...drag.rectangle };
+          const minimumPriceGap = Math.max(configRef.current.span * 0.0001, Number.EPSILON);
+          if (drag.handle?.includes('w')) rectangle.startBar = Math.min(point.bar, rectangle.endBar - 0.25);
+          if (drag.handle?.includes('e')) rectangle.endBar = Math.max(point.bar, rectangle.startBar + 0.25);
+          if (drag.handle?.includes('n')) rectangle.startPrice = Math.max(point.price, rectangle.endPrice + minimumPriceGap);
+          if (drag.handle?.includes('s')) rectangle.endPrice = Math.min(point.price, rectangle.startPrice - minimumPriceGap);
+        }
+        setRectangles((current) => current.map((item) => item.id === rectangle.id ? rectangle : item));
+      }
+      dragRef.current = null;
+      draftRef.current = null;
+      setDraft(null);
+    };
+    const onPointerCancel = () => {
+      dragRef.current = null;
+      draftRef.current = null;
+      setDraft(null);
+    };
+    const selectCursor = () => {
+      toolRef.current = 'cursor';
+      setDrawingTool('cursor');
+    };
+    const selectRectangle = () => {
+      toolRef.current = 'rectangle';
+      setDrawingTool('rectangle');
+    };
+    const toggleSettings = () => setSettingsOpen((open) => !open);
+    const deleteSelected = () => {
+      const id = selectedIdRef.current;
+      if (id == null) return;
+      setRectangles((current) => current.filter((rectangle) => rectangle.id !== id));
+      setSelectedId(null);
+      selectedIdRef.current = null;
+      setSettingsOpen(false);
+      settingsOpenRef.current = false;
+    };
+    const updateSetting = (event: Event) => {
+      const control = event.target;
+      if (!(control instanceof HTMLInputElement) && !(control instanceof HTMLSelectElement)) return;
+      const key = control.dataset.setting;
+      const id = selectedIdRef.current;
+      if (!key || id == null) return;
+      const value = control instanceof HTMLInputElement && control.type === 'checkbox'
+        ? control.checked
+        : control instanceof HTMLInputElement && control.type === 'color'
+          ? control.value
+          : control.value !== '' && Number.isFinite(Number(control.value))
+            ? Number(control.value)
+            : control.value;
+      if (typeof value === 'string' && control instanceof HTMLInputElement && control.type === 'number' && value === '') return;
+      setRectangles((current) => current.map((rectangle) => {
+        if (rectangle.id !== id) return rectangle;
+        if (key === 'startBar' || key === 'endBar') {
+          const nextBar = Math.max(0, Math.min(configRef.current.candleCount - 1, Number(value)));
+          const startBar = key === 'startBar' ? nextBar : rectangle.startBar;
+          const endBar = key === 'endBar' ? nextBar : rectangle.endBar;
+          return { ...rectangle, startBar: Math.min(startBar, endBar), endBar: Math.max(startBar, endBar) };
+        }
+        if (key === 'startPrice' || key === 'endPrice') {
+          const nextPrice = Number(value);
+          const startPrice = key === 'startPrice' ? nextPrice : rectangle.startPrice;
+          const endPrice = key === 'endPrice' ? nextPrice : rectangle.endPrice;
+          return { ...rectangle, startPrice: Math.max(startPrice, endPrice), endPrice: Math.min(startPrice, endPrice) };
+        }
+        return { ...rectangle, [key]: value };
+      }));
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSettingsOpen(false);
+        if (toolRef.current === 'rectangle') selectCursor();
+        return;
+      }
+      if (event.key !== 'Delete' && event.key !== 'Backspace') return;
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest('input, select, textarea, [contenteditable="true"]')) return;
+      deleteSelected();
+    };
+    cursorButton.addEventListener('click', selectCursor);
+    rectangleButton.addEventListener('click', selectRectangle);
+    settingsButton.addEventListener('click', toggleSettings);
+    deleteButton.addEventListener('click', deleteSelected);
+    settingsPanel.addEventListener('input', updateSetting);
+    settingsPanel.addEventListener('change', updateSetting);
+    document.addEventListener('keydown', onKeyDown);
+    svg.addEventListener('pointerdown', onPointerDown, true);
+    svg.addEventListener('pointermove', onPointerMove, true);
+    svg.addEventListener('pointerup', onPointerUp, true);
+    svg.addEventListener('pointercancel', onPointerCancel, true);
+
+    return () => {
+      cursorButton.removeEventListener('click', selectCursor);
+      rectangleButton.removeEventListener('click', selectRectangle);
+      settingsButton.removeEventListener('click', toggleSettings);
+      deleteButton.removeEventListener('click', deleteSelected);
+      settingsPanel.removeEventListener('input', updateSetting);
+      settingsPanel.removeEventListener('change', updateSetting);
+      document.removeEventListener('keydown', onKeyDown);
+      svg.removeEventListener('pointerdown', onPointerDown, true);
+      svg.removeEventListener('pointermove', onPointerMove, true);
+      svg.removeEventListener('pointerup', onPointerUp, true);
+      svg.removeEventListener('pointercancel', onPointerCancel, true);
+      toolbar.remove();
+      overlay.remove();
+      toolbarRef.current = null;
+      settingsPanelRef.current = null;
+      overlayRef.current = null;
+    };
+  }, [config.enabled]);
+
+  useEffect(() => {
+    const layer = overlayRef.current;
+    if (!layer) return;
+    const current = configRef.current;
+    const items = draft ? [...rectangles.filter((item) => item.id !== draft.id), draft] : rectangles;
+    const selected = items.find((item) => item.id === selectedId) ?? null;
+    layer.replaceChildren();
+    items.forEach((item) => {
+      const firstBar = Math.min(item.startBar, item.endBar);
+      const lastBar = Math.max(item.startBar, item.endBar);
+      if ((!item.extendLeft && lastBar < current.visibleStart) || (!item.extendRight && firstBar >= current.visibleEnd)) return;
+      const firstX = current.pad.l + (firstBar - current.visibleStart + 0.5) * current.xStep;
+      const lastX = current.pad.l + (lastBar - current.visibleStart + 0.5) * current.xStep;
+      const left = item.extendLeft ? current.pad.l : Math.max(current.pad.l, firstX);
+      const right = item.extendRight ? current.width - current.pad.r : Math.min(current.width - current.pad.r, lastX);
+      if (right <= left) return;
+      const firstY = current.pad.t + ((current.max - item.startPrice) / current.span) * (current.height - current.pad.t - current.pad.b);
+      const lastY = current.pad.t + ((current.max - item.endPrice) / current.span) * (current.height - current.pad.t - current.pad.b);
+      if (Math.max(firstY, lastY) < current.pad.t || Math.min(firstY, lastY) > current.height - current.pad.b) return;
+      const top = Math.max(current.pad.t, Math.min(firstY, lastY));
+      const bottom = Math.min(current.height - current.pad.b, Math.max(firstY, lastY));
+      const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      group.setAttribute('class', `user-drawing-rectangle${selectedId === item.id ? ' selected' : ''}`);
+      group.setAttribute('data-user-drawing', String(item.id));
+      group.setAttribute('pointer-events', 'all');
+      group.setAttribute('tabindex', '0');
+      group.setAttribute('role', 'button');
+      group.setAttribute('aria-label', `Rectangle, left bar ${item.startBar.toFixed(1)}, right bar ${item.endBar.toFixed(1)}, top ${item.startPrice}, bottom ${item.endPrice}`);
+      const rectangle = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rectangle.setAttribute('x', String(left));
+      rectangle.setAttribute('y', String(top));
+      rectangle.setAttribute('width', String(Math.max(1, right - left)));
+      rectangle.setAttribute('height', String(Math.max(1, bottom - top)));
+      rectangle.setAttribute('class', 'user-drawing-rectangle-body');
+      rectangle.setAttribute('stroke', item.borderColor);
+      rectangle.setAttribute('stroke-width', String(item.borderWidth));
+      rectangle.setAttribute('fill', item.fillColor);
+      rectangle.setAttribute('fill-opacity', String(item.fillOpacity / 100));
+      rectangle.setAttribute('stroke-dasharray', item.borderStyle === 'dashed' ? '6 4' : item.borderStyle === 'dotted' ? '1 4' : 'none');
+      group.append(rectangle);
+      if (item.showMiddle) {
+        const middle = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        middle.setAttribute('x1', String(left));
+        middle.setAttribute('x2', String(right));
+        middle.setAttribute('y1', String((top + bottom) / 2));
+        middle.setAttribute('y2', String((top + bottom) / 2));
+        middle.setAttribute('class', 'user-drawing-rectangle-middle');
+        middle.setAttribute('stroke', item.middleColor);
+        middle.setAttribute('stroke-width', String(item.middleWidth));
+        middle.setAttribute('stroke-dasharray', item.middleStyle === 'dashed' ? '6 4' : item.middleStyle === 'dotted' ? '1 4' : 'none');
+        group.append(middle);
+      }
+      if (selectedId === item.id) {
+        const handles: Array<[string, number, number]> = [
+          ['nw', left, top], ['n', (left + right) / 2, top], ['ne', right, top],
+          ['e', right, (top + bottom) / 2], ['se', right, bottom], ['s', (left + right) / 2, bottom],
+          ['sw', left, bottom], ['w', left, (top + bottom) / 2],
+        ];
+        handles.forEach(([position, x, y]) => {
+          const handle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          handle.setAttribute('cx', String(x));
+          handle.setAttribute('cy', String(y));
+          handle.setAttribute('r', '4');
+          handle.setAttribute('class', 'user-drawing-handle');
+          handle.setAttribute('data-user-handle', position);
+          group.append(handle);
+        });
+      }
+      layer.append(group);
+    });
+    toolbarRef.current?.querySelectorAll<HTMLButtonElement>('.chart-drawing-tool').forEach((button) => {
+      const active = button.dataset.tool === drawingTool;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    const selectedRectangle = selected ? { ...selected } : null;
+    const settingsButton = toolbarRef.current?.querySelector<HTMLButtonElement>('[aria-label="Rectangle settings"]');
+    const deleteButton = toolbarRef.current?.querySelector<HTMLButtonElement>('[aria-label="Delete selected rectangle"]');
+    if (settingsButton) {
+      settingsButton.hidden = !selectedRectangle;
+      settingsButton.classList.toggle('active', Boolean(selectedRectangle && settingsOpen));
+      settingsButton.setAttribute('aria-expanded', String(Boolean(selectedRectangle && settingsOpen)));
+    }
+    if (deleteButton) deleteButton.hidden = !selectedRectangle;
+    const panel = settingsPanelRef.current;
+    if (panel) {
+      panel.style.display = selectedRectangle && settingsOpen ? 'block' : 'none';
+      if (selectedRectangle) {
+        const values: Record<string, string | number | boolean> = selectedRectangle;
+        panel.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-setting]').forEach((control) => {
+          if (document.activeElement === control) return;
+          const value = values[control.dataset.setting ?? ''];
+          if (control instanceof HTMLInputElement && control.type === 'checkbox') control.checked = value === true;
+          else if (value != null) control.value = String(value);
+        });
+        const opacityOutput = panel.querySelector<HTMLOutputElement>('[data-opacity-output]');
+        if (opacityOutput) opacityOutput.value = `${selectedRectangle.fillOpacity}%`;
+        panel.querySelectorAll<HTMLInputElement>('[data-setting="startBar"], [data-setting="endBar"]').forEach((input) => {
+          input.max = String(Math.max(0, current.candleCount - 1));
+        });
+      }
+    }
+  }, [drawingTool, rectangles, draft, selectedId, settingsOpen, config.enabled, config.visibleStart, config.visibleEnd, config.width, config.height, config.pad, config.min, config.max, config.span, config.xStep]);
+}
 
 const defaultIndicatorVisibility: IndicatorVisibility = {
   icebergOrders: true,
@@ -325,16 +789,22 @@ function CandleChart({ symbol, candles, compactMode, interval, bids, asks, trade
         pinchDistance = nextDistance;
       }
     };
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      onZoom(event.deltaY > 0 ? 1 : -1);
+    };
     const onTouchEnd = (event: TouchEvent) => { if (event.touches.length < 2) pinchDistance = null; };
     node.addEventListener('touchstart', onTouchStart, { passive: true });
     node.addEventListener('touchmove', onTouchMove, { passive: false });
     node.addEventListener('touchend', onTouchEnd);
     node.addEventListener('touchcancel', onTouchEnd);
+    node.addEventListener('wheel', onWheel, { passive: false });
     return () => {
       node.removeEventListener('touchstart', onTouchStart);
       node.removeEventListener('touchmove', onTouchMove);
       node.removeEventListener('touchend', onTouchEnd);
       node.removeEventListener('touchcancel', onTouchEnd);
+      node.removeEventListener('wheel', onWheel);
     };
   }, [onZoom]);
   useEffect(() => {
@@ -381,8 +851,10 @@ function CandleChart({ symbol, candles, compactMode, interval, bids, asks, trade
   }, [asks, bids, candles, compactMode, levelExecutions, visibleEnd, visibleStart, visibility]);
   const width = 900; const height = compactMode ? 300 : 385; const pad = { l: 8, r: 52, t: 64, b: 36 };
   const visible = candles.slice(visibleStart, visibleEnd).map((candle) => ({ ...candle, largeBuyVolume: 0, largeSellVolume: 0 }));
+  const min = visible.length ? Math.min(...visible.map((c) => c.low)) : 0; const max = visible.length ? Math.max(...visible.map((c) => c.high)) : 0; const span = max - min || 1; const xStep = visible.length ? (width - pad.l - pad.r) / visible.length : 0;
+  useChartDrawingTools({ enabled: visible.length > 0, visibleStart, visibleEnd, width, height, pad, min, max, span, xStep, candleCount: candles.length }, symbol, interval);
   if (!visible.length) return <div className="chart-empty"><div className="skeleton-line wide" /><div className="skeleton-line" /><p>Loading live candles from Binance Futures…</p></div>;
-  const min = Math.min(...visible.map((c) => c.low)); const max = Math.max(...visible.map((c) => c.high)); const span = max - min || 1; const xStep = (width - pad.l - pad.r) / visible.length; const y = (value: number) => pad.t + ((max - value) / span) * (height - pad.t - pad.b); const candleWidth = Math.max(3, xStep * 0.56);
+  const y = (value: number) => pad.t + ((max - value) / span) * (height - pad.t - pad.b); const candleWidth = Math.max(3, xStep * 0.56);
   const profile = buildVolumeProfile(visible).map((node) => visibility.poc ? node : { ...node, isPoc: false }).filter((node) => visibility.volumeProfile || (visibility.poc && node.isPoc));
   const vwap = visibility.sessionVwap ? buildVwapBands(visible) : [];
   const maxProfileVolume = Math.max(1, ...profile.map((node) => node.volume));
@@ -517,7 +989,7 @@ function CandleChart({ symbol, candles, compactMode, interval, bids, asks, trade
     if (value == null || value < min || value > max) return null;
     return <g className="risk-overlay" onPointerDown={(event) => { (event.currentTarget as SVGElement).setPointerCapture(event.pointerId); const move = (moveEvent: PointerEvent) => { const rect = (event.currentTarget.ownerSVGElement as SVGSVGElement).getBoundingClientRect(); const next = max - ((moveEvent.clientY - rect.top) / rect.height) * span; onRiskChange({ ...riskLevels, [key]: Math.max(min, Math.min(max, next)) }); }; const stop = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', stop); }; window.addEventListener('pointermove', move); window.addEventListener('pointerup', stop); }}><line x1={pad.l} x2={width - pad.r} y1={y(value)} y2={y(value)} stroke={color} strokeWidth="1.5" strokeDasharray="5 3" /><text x={pad.l + 5} y={y(value) - 4} className="risk-label" fill={color}>{label} {fmt(value, 2)}</text></g>;
   };
-     return <div className="chart-wrap"><svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="candle-svg" role="img" aria-label="Live primary price action candlestick chart" onMouseLeave={() => onHover(null)} onWheel={(event) => { event.preventDefault(); onZoom(event.deltaY > 0 ? 1 : -1); }} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); dragRef.current = { pointerId: event.pointerId, x: event.clientX, lastX: event.clientX, pinchDistance: null }; }} onPointerMove={(event) => { const drag = dragRef.current; if (!drag || drag.pointerId !== event.pointerId) return; const dx = event.clientX - drag.lastX; if (Math.abs(dx) > 1) { onPan(Math.round(-(dx / width) * visible.length)); drag.lastX = event.clientX; } }} onPointerUp={() => { dragRef.current = null; }} onPointerCancel={() => { dragRef.current = null; }}><defs><linearGradient id="wall-ask-fill" x1="0" x2="1"><stop offset="0" stopColor="#ef6f6a" stopOpacity=".03" /><stop offset=".58" stopColor="#ef6f6a" stopOpacity=".22" /><stop offset="1" stopColor="#ef6f6a" stopOpacity=".02" /></linearGradient><linearGradient id="wall-bid-fill" x1="0" x2="1"><stop offset="0" stopColor="#46d9b4" stopOpacity=".03" /><stop offset=".58" stopColor="#46d9b4" stopOpacity=".25" /><stop offset="1" stopColor="#46d9b4" stopOpacity=".02" /></linearGradient><filter id="wall-glow"><feGaussianBlur stdDeviation="3" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter></defs>{[0, .25, .5, .75, 1].map((ratio) => <g key={ratio}><line x1={pad.l} x2={width - pad.r} y1={pad.t + ratio * (height - pad.t - pad.b)} y2={pad.t + ratio * (height - pad.t - pad.b)} className="chart-grid" /><text x={width - pad.r + 8} y={pad.t + ratio * (height - pad.t - pad.b) + 4} className="axis-label">{fmt(max - ratio * span, 0)}</text></g>)}{profile.map((node, index) => { const nodeY = y(node.price); const nodeHeight = Math.max(3, (height - pad.t - pad.b) / profile.length * .72); const nodeWidth = node.volume / maxProfileVolume * 76; return <rect key={`profile-${index}`} x={width - pad.r - nodeWidth} y={nodeY - nodeHeight / 2} width={nodeWidth} height={nodeHeight} className={node.isPoc ? 'profile-node poc' : 'profile-node'} />; })}<path d={path('upper2')} className="study-band band-outer" /><path d={path('upper1')} className="study-band" /><path d={path('vwap')} className="study-vwap" /><path d={path('lower1')} className="study-band" /><path d={path('lower2')} className="study-band band-outer" />{walls.map((wall, index) => { if (wall.price < min || wall.price > max) return null; const flow = wallFlowFor(wall); const wallOpacity = Math.max(.32, .88 - (1 - flow.remainingRatio) * .46); const label = wall.side === 'bid' ? 'BUYER WALL' : 'SELLER WALL'; const opposingLabel = wall.side === 'bid' ? 'SELL AGGRESSOR' : 'BUY AGGRESSOR'; const wallY = y(wall.price); const bandHeight = Math.max(5, height * .032); const vortexX = width * .71; const cardX = Math.min(width - pad.r - 238, Math.max(pad.l + 12, vortexX + 26)); const cardY = Math.max(pad.t + 4, Math.min(height - pad.b - 57, wallY - 30)); const status = flow.contacted ? 'CONTACT' : wall.visible ? 'WATCHING' : 'NO VISIBLE DEPTH'; return <g key={`wall-${wall.side}-${wall.price}`} className={`chart-wall-group ${wall.side}${flow.contacted ? ' is-contacted' : ''}`} style={{ opacity: wallOpacity }}><rect className="wall-field" x={pad.l} y={wallY - bandHeight / 2} width={width * .78} height={bandHeight} rx="5" /><line x1={pad.l} x2={width - pad.r} y1={wallY} y2={wallY} className="liquidity-wall" /><text x={pad.l + 10} y={wallY - 11} className="wall-label wall-label-primary">{label}</text><text x={pad.l + 10} y={wallY + 9} className="wall-value-label">{compact(flow.initialNotional)} USDT <tspan className="wall-value-separator">·</tspan> {compact(flow.visibleNotional)} VISIBLE</text>{flow.contacted && <g className="wall-vortex" transform={`translate(${vortexX} ${wallY})`} filter="url(#wall-glow)"><ellipse rx="45" ry="15" /><ellipse rx="30" ry="10" /><ellipse rx="14" ry="5" />{particleOffsets.map((particle, particleIndex) => <circle key={particleIndex} cx={particle.x} cy={particle.y} r={particle.r} style={{ animationDelay: particle.delay }} />)}</g>}<text x={width - pad.r - 7} y={wallY - 6} className="wall-status-label" textAnchor="end">{status} · {fmt(wall.price, 2)}</text>{flow.contacted && <><g className="wall-contact-spark"><circle cx={vortexX} cy={wallY} r="4" /><circle cx={vortexX - 11} cy={wallY - 8} r="1.5" /><circle cx={vortexX + 12} cy={wallY - 11} r="1.4" /><circle cx={vortexX + 16} cy={wallY + 8} r="1.2" /></g><g className="wall-contact-popup" transform={`translate(${cardX} ${cardY})`}><rect width="238" height="54" rx="3" /><text x="8" y="12" className="wall-contact-title">{label} CONTACT · ESTIMATE</text><text x="8" y="25">{opposingLabel} {compact(flow.estimatedAggressorNotional)} USDT</text><text x="8" y="37">INITIAL {compact(flow.initialNotional)} · VISIBLE {compact(flow.visibleNotional)}</text><text x="8" y="48" className="wall-contact-note">PUBLIC TRADES / DEPTH — NOT INDIVIDUAL ORDER FILL</text></g></>}</g>; })}{currentPrice != null && <g className="current-price-marker"><line x1={pad.l} x2={width - pad.r} y1={y(currentPrice)} y2={y(currentPrice)} /><rect x={width - pad.r + 1} y={y(currentPrice) - 10} width="50" height="20" rx="2" /><text x={width - pad.r + 26} y={y(currentPrice) + 3} textAnchor="middle">{fmt(currentPrice, currentPrice > 1000 ? 0 : 2)}</text></g>}{absorptionZones.slice(-6).map((zone) => { const x = xForTime(zone.endTime); if (x == null || zone.price < min || zone.price > max) return null; const buyerTrap = zone.direction === 'buyer-trap'; return <g key={`absorption-zone-${zone.id}`} className={`chart-absorption-zone ${zone.direction}`}><line x1={pad.l} x2={width - pad.r} y1={y(zone.price)} y2={y(zone.price)} /><circle cx={x} cy={y(zone.price)} r="6" /><text x={Math.min(width - pad.r - 128, Math.max(pad.l + 8, x + 9))} y={y(zone.price) - 7}>{buyerTrap ? 'BUYER ATTACK → SELL ABSORPTION' : 'SELLER ATTACK → BUY ABSORPTION'} · {compact(zone.absorbedVolume)} ABS</text></g>; })}{divergences.map((divergence, index) => { const x1 = xForTime(divergence.fromTime); const x2 = xForTime(divergence.toTime); if (x1 == null || x2 == null) return null; return <line key={`price-divergence-${divergence.study}-${index}`} x1={x1} x2={x2} y1={y(divergence.priceFrom)} y2={y(divergence.priceTo)} className={`divergence-line ${divergence.type}`} />; })}{riskLine('entry', 'ENTRY', 'var(--cyan)')}{riskLine('stop', 'STOP', 'var(--red)')}{riskLine('target', 'TARGET', 'var(--green)')}{visible.map((candle, index) => { const x = pad.l + index * xStep + xStep / 2; const bullish = candle.close >= candle.open; const color = bullish ? 'var(--green)' : 'var(--red)'; const event = eventMap.get(candle.time); const institutional = candle.largeBuyVolume > 0 || candle.largeSellVolume > 0; const iceberg = icebergAlerts.find((alert) => alert.timestamp >= candle.time && alert.timestamp < candle.time + barMs && alert.price >= candle.low && alert.price <= candle.high); return <g key={candle.time} className={`candle${iceberg ? ' iceberg-candle' : ''}`} onMouseEnter={() => onHover(candle.time)}><rect className="candle-hit-area" x={pad.l + index * xStep} y={pad.t} width={xStep} height={height - pad.t - pad.b} />{institutional && <><polygon className="institution-diamond" points={`${x},${Math.max(9, y(candle.high) - 16)} ${x + 6},${Math.max(9, y(candle.high) - 10)} ${x},${Math.max(9, y(candle.high) - 4)} ${x - 6},${Math.max(9, y(candle.high) - 10)}`} /><text className="institution-badge" x={x + 10} y={Math.max(13, y(candle.high) - 8)}>INST</text></>}{iceberg && <><rect className="iceberg-pillar" x={x - Math.max(4, candleWidth * .8)} y={Math.max(pad.t + 3, y(candle.high) - 7)} width={Math.max(8, candleWidth * 1.6)} height={Math.max(34, y(candle.low) - y(candle.high) + 14)} rx="2" /><ellipse className="iceberg-aura" cx={x} cy={y((candle.high + candle.low) / 2)} rx={Math.max(14, candleWidth * 1.7)} ry={Math.max(30, (y(candle.low) - y(candle.high)) * .65)} /><rect className="iceberg-badge" x={Math.max(pad.l, x - 29)} y={Math.max(pad.t + 4, y(candle.high) - 26)} width="58" height="14" rx="2" /><text className="iceberg-banner" x={x} y={Math.max(pad.t + 14, y(candle.high) - 16)} textAnchor="middle">ICEBERG</text></>}{event?.kind === 'absorption' && <circle className="absorption-mark" cx={x} cy={y(event.price)} r="6" />}{event?.kind.startsWith('sweep') && <text className="sweep-label" x={x} y={event.kind === 'sweep-high' ? y(event.price) - 8 : y(event.price) + 14}>SWEEP</text>}<line x1={x} x2={x} y1={y(candle.high)} y2={y(candle.low)} stroke={color} strokeWidth="1" /><rect x={x - candleWidth / 2} y={Math.min(y(candle.open), y(candle.close))} width={candleWidth} height={Math.max(1.5, Math.abs(y(candle.open) - y(candle.close)))} fill={color} opacity=".9" /></g>; })}{hoveredTime != null && visible.map((candle, index) => candle.time === hoveredTime ? <line key={`primary-crosshair-${candle.time}`} className="flow-crosshair" x1={pad.l + index * xStep + xStep / 2} x2={pad.l + index * xStep + xStep / 2} y1={pad.t} y2={height - pad.b} /> : null)}{visible.map((candle, index) => <text key={`time-${candle.time}`} className="time-label" x={pad.l + index * xStep + xStep / 2} y={height - 9} textAnchor="middle">{index % Math.max(1, Math.ceil(visible.length / 7)) === 0 ? formatCandleTime(candle.time) : ''}</text>)}</svg><div className="chart-legend"><span><i className="legend-green" /> bullish candle</span><span><i className="legend-red" /> bearish candle</span><span><i className="legend-amber" /> INST flow</span><span><i className="legend-cyan" /> ICEBERG / VWAP</span><span><i className="legend-absorption" /> absorption zones</span><span><Tip>Primary candles are live Binance klines; walls use the visible depth book.</Tip> DATA: LIVE</span></div></div>;
+     return <div className="chart-wrap"><div className="chart-surface"><VolumeProfile3D profile={profile} minPrice={min} maxPrice={max} chartWidth={width} chartHeight={height} plotTop={pad.t} plotBottom={pad.b} axisPadding={pad.r} /><svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="candle-svg" role="img" aria-label="Live primary price action candlestick chart" onMouseLeave={() => onHover(null)} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); dragRef.current = { pointerId: event.pointerId, x: event.clientX, lastX: event.clientX, pinchDistance: null }; }} onPointerMove={(event) => { const drag = dragRef.current; if (!drag || drag.pointerId !== event.pointerId) return; const dx = event.clientX - drag.lastX; if (Math.abs(dx) > 1) { onPan(Math.round(-(dx / width) * visible.length)); drag.lastX = event.clientX; } }} onPointerUp={() => { dragRef.current = null; }} onPointerCancel={() => { dragRef.current = null; }}><defs><linearGradient id="wall-ask-fill" x1="0" x2="1"><stop offset="0" stopColor="#ef6f6a" stopOpacity=".03" /><stop offset=".58" stopColor="#ef6f6a" stopOpacity=".22" /><stop offset="1" stopColor="#ef6f6a" stopOpacity=".02" /></linearGradient><linearGradient id="wall-bid-fill" x1="0" x2="1"><stop offset="0" stopColor="#46d9b4" stopOpacity=".03" /><stop offset=".58" stopColor="#46d9b4" stopOpacity=".25" /><stop offset="1" stopColor="#46d9b4" stopOpacity=".02" /></linearGradient><filter id="wall-glow"><feGaussianBlur stdDeviation="3" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter></defs>{[0, .25, .5, .75, 1].map((ratio) => <g key={ratio}><line x1={pad.l} x2={width - pad.r} y1={pad.t + ratio * (height - pad.t - pad.b)} y2={pad.t + ratio * (height - pad.t - pad.b)} className="chart-grid" /><text x={width - pad.r + 8} y={pad.t + ratio * (height - pad.t - pad.b) + 4} className="axis-label">{fmt(max - ratio * span, 0)}</text></g>)}{profile.map((node, index) => { const nodeY = y(node.price); const nodeHeight = Math.max(3, (height - pad.t - pad.b) / profile.length * .72); const nodeWidth = node.volume / maxProfileVolume * 76; return <rect key={`profile-${index}`} x={width - pad.r - nodeWidth} y={nodeY - nodeHeight / 2} width={nodeWidth} height={nodeHeight} className={node.isPoc ? 'profile-node poc' : 'profile-node'} />; })}<path d={path('upper2')} className="study-band band-outer" /><path d={path('upper1')} className="study-band" /><path d={path('vwap')} className="study-vwap" /><path d={path('lower1')} className="study-band" /><path d={path('lower2')} className="study-band band-outer" />{walls.map((wall, index) => { if (wall.price < min || wall.price > max) return null; const flow = wallFlowFor(wall); const wallOpacity = Math.max(.32, .88 - (1 - flow.remainingRatio) * .46); const label = wall.side === 'bid' ? 'BUYER WALL' : 'SELLER WALL'; const opposingLabel = wall.side === 'bid' ? 'SELL AGGRESSOR' : 'BUY AGGRESSOR'; const wallY = y(wall.price); const bandHeight = Math.max(5, height * .032); const vortexX = width * .71; const cardX = Math.min(width - pad.r - 238, Math.max(pad.l + 12, vortexX + 26)); const cardY = Math.max(pad.t + 4, Math.min(height - pad.b - 57, wallY - 30)); const status = flow.contacted ? 'CONTACT' : wall.visible ? 'WATCHING' : 'NO VISIBLE DEPTH'; return <g key={`wall-${wall.side}-${wall.price}`} className={`chart-wall-group ${wall.side}${flow.contacted ? ' is-contacted' : ''}`} style={{ opacity: wallOpacity }}><rect className="wall-field" x={pad.l} y={wallY - bandHeight / 2} width={width * .78} height={bandHeight} rx="5" /><line x1={pad.l} x2={width - pad.r} y1={wallY} y2={wallY} className="liquidity-wall" /><text x={pad.l + 10} y={wallY - 11} className="wall-label wall-label-primary">{label}</text><text x={pad.l + 10} y={wallY + 9} className="wall-value-label">{compact(flow.initialNotional)} USDT <tspan className="wall-value-separator">·</tspan> {compact(flow.visibleNotional)} VISIBLE</text>{flow.contacted && <g className="wall-vortex" transform={`translate(${vortexX} ${wallY})`} filter="url(#wall-glow)"><ellipse rx="45" ry="15" /><ellipse rx="30" ry="10" /><ellipse rx="14" ry="5" />{particleOffsets.map((particle, particleIndex) => <circle key={particleIndex} cx={particle.x} cy={particle.y} r={particle.r} style={{ animationDelay: particle.delay }} />)}</g>}<text x={width - pad.r - 7} y={wallY - 6} className="wall-status-label" textAnchor="end">{status} · {fmt(wall.price, 2)}</text>{flow.contacted && <><g className="wall-contact-spark"><circle cx={vortexX} cy={wallY} r="4" /><circle cx={vortexX - 11} cy={wallY - 8} r="1.5" /><circle cx={vortexX + 12} cy={wallY - 11} r="1.4" /><circle cx={vortexX + 16} cy={wallY + 8} r="1.2" /></g><g className="wall-contact-popup" transform={`translate(${cardX} ${cardY})`}><rect width="238" height="54" rx="3" /><text x="8" y="12" className="wall-contact-title">{label} CONTACT · ESTIMATE</text><text x="8" y="25">{opposingLabel} {compact(flow.estimatedAggressorNotional)} USDT</text><text x="8" y="37">INITIAL {compact(flow.initialNotional)} · VISIBLE {compact(flow.visibleNotional)}</text><text x="8" y="48" className="wall-contact-note">PUBLIC TRADES / DEPTH — NOT INDIVIDUAL ORDER FILL</text></g></>}</g>; })}{currentPrice != null && <g className="current-price-marker"><line x1={pad.l} x2={width - pad.r} y1={y(currentPrice)} y2={y(currentPrice)} /><rect x={width - pad.r + 1} y={y(currentPrice) - 10} width="50" height="20" rx="2" /><text x={width - pad.r + 26} y={y(currentPrice) + 3} textAnchor="middle">{fmt(currentPrice, currentPrice > 1000 ? 0 : 2)}</text></g>}{absorptionZones.slice(-6).map((zone) => { const x = xForTime(zone.endTime); if (x == null || zone.price < min || zone.price > max) return null; const buyerTrap = zone.direction === 'buyer-trap'; return <g key={`absorption-zone-${zone.id}`} className={`chart-absorption-zone ${zone.direction}`}><line x1={pad.l} x2={width - pad.r} y1={y(zone.price)} y2={y(zone.price)} /><circle cx={x} cy={y(zone.price)} r="6" /><text x={Math.min(width - pad.r - 128, Math.max(pad.l + 8, x + 9))} y={y(zone.price) - 7}>{buyerTrap ? 'BUYER ATTACK → SELL ABSORPTION' : 'SELLER ATTACK → BUY ABSORPTION'} · {compact(zone.absorbedVolume)} ABS</text></g>; })}{divergences.map((divergence, index) => { const x1 = xForTime(divergence.fromTime); const x2 = xForTime(divergence.toTime); if (x1 == null || x2 == null) return null; return <line key={`price-divergence-${divergence.study}-${index}`} x1={x1} x2={x2} y1={y(divergence.priceFrom)} y2={y(divergence.priceTo)} className={`divergence-line ${divergence.type}`} />; })}{riskLine('entry', 'ENTRY', 'var(--cyan)')}{riskLine('stop', 'STOP', 'var(--red)')}{riskLine('target', 'TARGET', 'var(--green)')}{visible.map((candle, index) => { const x = pad.l + index * xStep + xStep / 2; const bullish = candle.close >= candle.open; const color = bullish ? 'var(--green)' : 'var(--red)'; const event = eventMap.get(candle.time); const institutional = candle.largeBuyVolume > 0 || candle.largeSellVolume > 0; const iceberg = icebergAlerts.find((alert) => alert.timestamp >= candle.time && alert.timestamp < candle.time + barMs && alert.price >= candle.low && alert.price <= candle.high); return <g key={candle.time} className={`candle${iceberg ? ' iceberg-candle' : ''}`} onMouseEnter={() => onHover(candle.time)}><rect className="candle-hit-area" x={pad.l + index * xStep} y={pad.t} width={xStep} height={height - pad.t - pad.b} />{institutional && <><polygon className="institution-diamond" points={`${x},${Math.max(9, y(candle.high) - 16)} ${x + 6},${Math.max(9, y(candle.high) - 10)} ${x},${Math.max(9, y(candle.high) - 4)} ${x - 6},${Math.max(9, y(candle.high) - 10)}`} /><text className="institution-badge" x={x + 10} y={Math.max(13, y(candle.high) - 8)}>INST</text></>}{iceberg && <><rect className="iceberg-pillar" x={x - Math.max(4, candleWidth * .8)} y={Math.max(pad.t + 3, y(candle.high) - 7)} width={Math.max(8, candleWidth * 1.6)} height={Math.max(34, y(candle.low) - y(candle.high) + 14)} rx="2" /><ellipse className="iceberg-aura" cx={x} cy={y((candle.high + candle.low) / 2)} rx={Math.max(14, candleWidth * 1.7)} ry={Math.max(30, (y(candle.low) - y(candle.high)) * .65)} /><rect className="iceberg-badge" x={Math.max(pad.l, x - 29)} y={Math.max(pad.t + 4, y(candle.high) - 26)} width="58" height="14" rx="2" /><text className="iceberg-banner" x={x} y={Math.max(pad.t + 14, y(candle.high) - 16)} textAnchor="middle">ICEBERG</text></>}{event?.kind === 'absorption' && <circle className="absorption-mark" cx={x} cy={y(event.price)} r="6" />}{event?.kind.startsWith('sweep') && <text className="sweep-label" x={x} y={event.kind === 'sweep-high' ? y(event.price) - 8 : y(event.price) + 14}>SWEEP</text>}<line x1={x} x2={x} y1={y(candle.high)} y2={y(candle.low)} stroke={color} strokeWidth="1" /><rect x={x - candleWidth / 2} y={Math.min(y(candle.open), y(candle.close))} width={candleWidth} height={Math.max(1.5, Math.abs(y(candle.open) - y(candle.close)))} fill={color} opacity=".9" /></g>; })}{hoveredTime != null && visible.map((candle, index) => candle.time === hoveredTime ? <line key={`primary-crosshair-${candle.time}`} className="flow-crosshair" x1={pad.l + index * xStep + xStep / 2} x2={pad.l + index * xStep + xStep / 2} y1={pad.t} y2={height - pad.b} /> : null)}{visible.map((candle, index) => <text key={`time-${candle.time}`} className="time-label" x={pad.l + index * xStep + xStep / 2} y={height - 9} textAnchor="middle">{index % Math.max(1, Math.ceil(visible.length / 7)) === 0 ? formatCandleTime(candle.time) : ''}</text>)}</svg></div><div className="chart-legend"><span><i className="legend-green" /> bullish candle</span><span><i className="legend-red" /> bearish candle</span><span><i className="legend-amber" /> INST flow</span><span><i className="legend-cyan" /> ICEBERG / VWAP</span><span><i className="legend-absorption" /> absorption zones</span><span><Tip>Primary candles are live Binance klines; walls use the visible depth book.</Tip> DATA: LIVE</span></div></div>;
 }
 
 type FlowKind = 'pressure' | 'direction';
@@ -790,10 +1262,23 @@ function AppShell() {
              <IndicatorControlPanel visibility={indicatorVisibility} onChange={toggleIndicator} />
             <ChartNavigation candles={candles} visibleCount={visibleCount} onVisibleCount={(value) => { setVisibleCount(value); setWindowEnd(0); }} windowEnd={effectiveEnd} onWindowEnd={setWindowEnd} />
             <Panel id="price-action" title="Coin Price Chart (e.g., BTC/USDT Perpetual)" hint="Live OHLC price action with volume profile, point of control and visible orderbook liquidity walls.">
-               <div className="flow-module-head"><span className="instrument-label">{symbol} <small>· {interval}</small></span><span className="chart-inline-meta"><span className="legend-green" /> BULL <span className="legend-red" /> BEAR</span><span className="live-tag"><i /> LIVE</span><CandleCountdown interval={interval} candleTime={candles[candles.length - 1]?.time ?? null} /><button className="chart-fullscreen-button" onClick={() => setChartFullscreen((value) => !value)} title={chartFullscreen ? 'Restore terminal layout' : 'Expand chart'} data-testid={chartFullscreen ? 'button-chart-restore' : 'button-chart-fullscreen'}>{chartFullscreen ? <Minimize2 size={13} /> : <Expand size={13} />}{chartFullscreen ? 'RESTORE' : 'FULLSCREEN'}</button></div>
+              <div className="flow-module-head price-chart-head">
+                <div className="price-chart-symbol-controls">
+                  <span className="instrument-label">{symbol} <small>· {interval}</small></span>
+                  <div className="control-group timeframes chart-timeframes" role="group" aria-label="Chart timeframes">
+                    {timeframes.map((item) => <button key={item} className={interval === item ? 'active' : ''} onClick={() => setInterval(item)} aria-label={`${item} chart timeframe`} aria-pressed={interval === item} data-testid={`chart-timeframe-${item}`}>{item}</button>)}
+                  </div>
+                </div>
+                <div className="chart-header-actions">
+                  <span className="chart-inline-meta"><span className="legend-green" /> BULL <span className="legend-red" /> BEAR</span>
+                  <span className="live-tag"><i /> LIVE</span>
+                  <CandleCountdown interval={interval} candleTime={candles[candles.length - 1]?.time ?? null} />
+                  <button className="chart-fullscreen-button" onClick={() => setChartFullscreen((value) => !value)} title={chartFullscreen ? 'Restore terminal layout' : 'Expand chart'} data-testid={chartFullscreen ? 'button-chart-restore' : 'button-chart-fullscreen'}>{chartFullscreen ? <Minimize2 size={13} /> : <Expand size={13} />}{chartFullscreen ? 'RESTORE' : 'FULLSCREEN'}</button>
+                </div>
+              </div>
               <div className="flow-module-subtitle">OHLC price action · volume profile / POC · DOM liquidity walls</div>
                    <CandleChart symbol={symbol} candles={candles} compactMode={compactMode} interval={interval} bids={bids} asks={asks} trades={trades} levelExecutions={levelExecutions} price={price} divergences={divergences} events={events} absorptionZones={indicatorVisibility.absorptionZones ? absorptionAnalysis.zones : []} icebergAlerts={indicatorVisibility.icebergOrders ? icebergAlerts : []} visibility={indicatorVisibility} hoveredTime={hoveredTime} onHover={setHoveredTime} onPan={panChart} onZoom={zoomChart} riskLevels={riskLevels} onRiskChange={setRiskLevels} visibleStart={effectiveStart} visibleEnd={effectiveEnd} scaleMode="linear" autoFit />
-              <div className="chart-study-strip"><span><i className="study-line vwap-line" /> SESSION VWAP</span><span><i className="study-line wall-line" /> LIQUIDITY WALLS</span><span><i className="study-line poc-line" /> POC / PROFILE</span><span className="chart-study-note">Divergence lines update with each live bar</span></div>
+              <div className="chart-study-strip"><span><i className="study-line vwap-line" /> SESSION VWAP</span><span><i className="study-line wall-line" /> LIQUIDITY WALLS</span><span><i className="study-line poc-line" /> POC / 3D BUY-SELL PROFILE</span><span className="chart-study-note">Green = buy pressure; red = sell pressure</span></div>
              </Panel>
              <Panel id="flow-pressure" title="CUMULATIVE CANDLE / PRICE PRESSURE" hint="The running aggressive-volume balance. Green means buyers are dominant; red means sellers are dominant. Divergence lines compare price lows/highs to this flow series.">
                <div className="flow-module-head"><span className="instrument-label">{symbol} <small>· {interval}</small></span><span className="live-tag"><i /> LIVE</span></div>

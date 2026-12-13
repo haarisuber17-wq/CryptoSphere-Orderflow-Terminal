@@ -27,6 +27,8 @@ export type PressureDivergenceSnapshot = {
 export type VolumeProfileNode = {
   price: number;
   volume: number;
+  buyVolume: number;
+  sellVolume: number;
   isPoc: boolean;
 };
 
@@ -208,19 +210,32 @@ export function detectCurrentPressureDivergence(candles: Candle[]): PressureDive
 }
 
 export function buildVolumeProfile(candles: Candle[], binCount = 14): VolumeProfileNode[] {
-  if (!candles.length) return [];
+  if (!candles.length || !Number.isInteger(binCount) || binCount <= 0) return [];
   const min = Math.min(...candles.map((candle) => candle.low));
   const max = Math.max(...candles.map((candle) => candle.high));
   const span = max - min || 1;
   const nodes = Array.from({ length: binCount }, (_, index) => ({
     price: min + ((index + 0.5) / binCount) * span,
     volume: 0,
+    buyVolume: 0,
+    sellVolume: 0,
     isPoc: false,
   }));
 
   candles.forEach((candle) => {
     const index = Math.max(0, Math.min(binCount - 1, Math.floor(((candle.close - min) / span) * binCount)));
-    nodes[index].volume += candle.volume;
+    const volume = Number.isFinite(candle.volume) ? Math.max(0, candle.volume) : 0;
+    const buyVolume = Number.isFinite(candle.buyVolume) ? Math.max(0, candle.buyVolume) : 0;
+    const sellVolume = Number.isFinite(candle.sellVolume) ? Math.max(0, candle.sellVolume) : 0;
+    const tradedVolume = buyVolume + sellVolume;
+    const directionBias = Number.isFinite(candle.directionBias)
+      ? Math.max(-1, Math.min(1, candle.directionBias))
+      : 0;
+    const buyRatio = tradedVolume > 0 ? buyVolume / tradedVolume : (1 + directionBias) / 2;
+    const profileVolume = volume || tradedVolume;
+    nodes[index].volume += profileVolume;
+    nodes[index].buyVolume += profileVolume * buyRatio;
+    nodes[index].sellVolume += profileVolume * (1 - buyRatio);
   });
 
   const poc = Math.max(...nodes.map((node) => node.volume));
