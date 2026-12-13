@@ -4,6 +4,7 @@ import { Activity, ArrowDownUp, BarChart3, BellRing, BookOpen, ChevronDown, Circ
 import AbsorptionVisualizer from '@/components/absorption-visualizer';
 import DomVisualizer from '@/components/dom-visualizer';
 import ExecutionFlowPanel from '@/components/execution-flow-panel';
+import FootprintClusterChart from '@/components/footprint-cluster-chart';
 import { IcebergRadar } from '@/components/iceberg-radar';
 import LiquidationAnalytics from '@/components/liquidation-analytics';
 import MarketProfilePanel from '@/components/market-profile-panel';
@@ -1248,6 +1249,7 @@ function AppShell() {
   const seenDivergenceKeysRef = useRef<{ scope: string; keys: Set<string> }>({ scope: '', keys: new Set() });
   const { symbols } = usePerpetualSymbols(contractType);
   const { candles, bids, asks, depthChanges, trades, tradeHistory, tradeFeedMode, tradeFeedError, levelExecutions, liquidations, price, change, quoteVolume, status, lastMessageAt, latencyMs, reconnect } = useBinanceMarket(symbol, interval, paused, contractType);
+  const priceTickSize = useMemo(() => symbols.find((item) => item.symbol === symbol)?.priceTickSize ?? null, [symbol, symbols]);
   const pulse = useMarketPulse(symbol, contractType);
   const pressureDivergences = useMemo(() => detectDivergences(candles, 'pressure'), [candles]);
   const directionDivergences = useMemo(() => detectDivergences(candles, 'direction'), [candles]);
@@ -1375,6 +1377,9 @@ function AppShell() {
               <FlowTimeAxis candles={candles.slice(effectiveStart, effectiveEnd)} interval={interval} />
               <FlowReadout candles={candles} kind="direction" />
             </Panel>
+             <Panel id="footprint-cluster" title="LIVE BID / ASK FOOTPRINT & CLUSTER CHART" hint="Per-price bid-hit and ask-lift volumes aggregated from Binance public aggTrade prints. Price levels without captured trade data remain blank; older candle OHLC is not used to invent clusters.">
+               <FootprintClusterChart symbol={symbol} interval={interval} candles={candles} trades={tradeHistory} feedMode={tradeFeedMode} tickSize={priceTickSize} />
+             </Panel>
              <Panel id="market-profile" title="TPO / COMPOSITE / DYNAMIC PROFILE" hint="Time-at-price TPOs, combined session volume and configurable rolling profiles. Values are estimated from available candle OHLC ranges.">
                <MarketProfilePanel candles={candles} symbol={symbol} />
              </Panel>

@@ -9,7 +9,7 @@ export type Liquidation = { id: number; price: number; qty: number; notional: nu
 export type MarketStatus = 'connecting' | 'connected' | 'disconnected' | 'paused' | 'error';
 export type ContractType = 'usdt-m' | 'coin-m';
 export type TradeFeedMode = 'waiting' | 'websocket' | 'rest-fallback' | 'error';
-export type SymbolInfo = { symbol: string; baseAsset: string; quoteAsset: string; contractType: ContractType; volume: number; volumeSpike: number; change: number; lastPrice: number; contractSize?: number | null };
+export type SymbolInfo = { symbol: string; baseAsset: string; quoteAsset: string; contractType: ContractType; volume: number; volumeSpike: number; change: number; lastPrice: number; contractSize?: number | null; priceTickSize?: number | null };
 export type MarketPulse = { openInterest: number | null; fundingRate: number | null; markPrice: number | null; nextFundingTime: number | null; updatedAt: number | null };
 export type OpenInterestMarket = {
   symbol: string;
@@ -656,7 +656,10 @@ export function usePerpetualSymbols(contractType: ContractType = 'usdt-m') {
       const tickers = new Map((tickerPayload as Array<Record<string, unknown>>).map((item) => [String(item.symbol), item]));
        const rawList = (payload.symbols as Array<Record<string, unknown>>).filter((item) => item.contractType === 'PERPETUAL' && item.status === 'TRADING' && (contractType === 'usdt-m' ? item.quoteAsset === 'USDT' : item.contractType === 'PERPETUAL')).map((item) => {
         const ticker = tickers.get(String(item.symbol));
-          return { symbol: String(item.symbol), baseAsset: String(item.baseAsset), quoteAsset: String(item.quoteAsset ?? (contractType === 'usdt-m' ? 'USDT' : 'USD')), contractType, volume: num(ticker?.quoteVolume ?? ticker?.baseVolume), volumeSpike: 1, change: num(ticker?.priceChangePercent), lastPrice: num(ticker?.lastPrice), contractSize: Number.isFinite(num(item.contractSize)) ? num(item.contractSize) : null };
+          const filters = Array.isArray(item.filters) ? item.filters as Array<Record<string, unknown>> : [];
+          const priceFilter = filters.find((filter) => filter.filterType === 'PRICE_FILTER');
+          const priceTickSize = num(priceFilter?.tickSize);
+          return { symbol: String(item.symbol), baseAsset: String(item.baseAsset), quoteAsset: String(item.quoteAsset ?? (contractType === 'usdt-m' ? 'USDT' : 'USD')), contractType, volume: num(ticker?.quoteVolume ?? ticker?.baseVolume), volumeSpike: 1, change: num(ticker?.priceChangePercent), lastPrice: num(ticker?.lastPrice), contractSize: Number.isFinite(num(item.contractSize)) ? num(item.contractSize) : null, priceTickSize: Number.isFinite(priceTickSize) && priceTickSize > 0 ? priceTickSize : null };
        });
        const sortedVolumes = rawList.map((item) => item.volume).sort((a, b) => a - b);
        const medianVolume = sortedVolumes[Math.floor(sortedVolumes.length / 2)] || 1;
