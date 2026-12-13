@@ -1467,6 +1467,7 @@ body { background: #080b0d; color: #d7e0de; font-family: var(--app-font-sans); }
 .chart-drawing-settings-grid .chart-drawing-check { display: flex; flex-direction: row; align-items: center; gap: 6px; min-height: 25px; }
 .chart-drawing-check input { accent-color: #dce5e7; }
 .user-drawing-rectangle { cursor: move; }
+.candle-svg { touch-action: none; }
 .user-drawing-rectangle-body {
   fill: rgba(255, 255, 255, .035);
   stroke: #fff;
@@ -1494,6 +1495,11 @@ body { background: #080b0d; color: #d7e0de; font-family: var(--app-font-sans); }
 .user-drawing-handle[data-user-handle="s"] { cursor: ns-resize; }
 .user-drawing-handle[data-user-handle="e"],
 .user-drawing-handle[data-user-handle="w"] { cursor: ew-resize; }
+@media (pointer: coarse) {
+  .chart-drawing-tool { width: 38px; height: 38px; }
+  .chart-drawing-tool svg { width: 20px; height: 20px; }
+  .user-drawing-handle { r: 7px; stroke-width: 1.5; }
+}
 @media (max-width: 620px) {
   .chart-drawing-settings { width: min(250px, calc(100vw - 56px)); }
 }

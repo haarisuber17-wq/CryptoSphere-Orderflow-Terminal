@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Route, Router as WouterRouter, Switch } from 'wouter';
 import { Activity, ArrowDownUp, BarChart3, BellRing, BookOpen, ChevronDown, CircleHelp, Crosshair, Expand, Flame, Grid2X2, LayoutPanelLeft, Minimize2, Pause, Play, RotateCcw, Search, ShieldCheck, SlidersHorizontal, Star, Sun, Target, TrendingDown, TrendingUp, X } from 'lucide-react';
 import AbsorptionVisualizer from '@/components/absorption-visualizer';
@@ -103,6 +103,10 @@ function VolumeScreener({ symbols, selected, onSelect }: { symbols: SymbolInfo[]
   </section>;
 }
 
+const MemoVolumeScreener = memo(VolumeScreener);
+const MemoOpenInterestScreener = memo(OpenInterestScreener);
+const MemoMoveRadar = memo(MoveRadar);
+
 function TopBar({ symbol, setSymbol, interval, setInterval, favorites, onFavorite, symbols, contractType, setContractType, status, lastMessageAt, latencyMs, onReconnect, paused, onPause, compactMode, onCompact, secondaryOpen, onSecondary, onLiquidation }: { symbol: string; setSymbol: (value: string) => void; interval: string; setInterval: (value: string) => void; favorites: string[]; onFavorite: (value: string) => void; symbols: ReturnType<typeof usePerpetualSymbols>['symbols']; contractType: ContractType; setContractType: (value: ContractType) => void; status: MarketStatus; lastMessageAt: number | null; latencyMs: number | null; onReconnect: () => void; paused: boolean; onPause: () => void; compactMode: boolean; onCompact: () => void; secondaryOpen: boolean; onSecondary: () => void; onLiquidation: () => void }) {
   return <><header className="topbar"><div className="brand"><div className="brand-orb" aria-hidden="true"><span className="brand-orb-core" /><span className="brand-orb-ring brand-orb-ring-a" /><span className="brand-orb-ring brand-orb-ring-b" /></div><div className="brand-copy"><strong>CryptoSphere</strong><small>OrdeFlow Terminal</small><small className="brand-market">BINANCE / {contractType.toUpperCase()}</small></div></div><div className="top-divider" /><div className="contract-switch" aria-label="Contract type"><button className={contractType === 'usdt-m' ? 'active' : ''} onClick={() => setContractType('usdt-m')} data-testid="button-contract-usdt">USDT-M</button><button className={contractType === 'coin-m' ? 'active coin' : ''} onClick={() => setContractType('coin-m')} data-testid="button-contract-coin">COIN-M</button></div><SymbolPicker {...{ symbol, symbols, favorites, contractType, onSelect: setSymbol, onFavorite }} /><div className="control-group timeframes">{timeframes.map((item) => <button key={item} className={interval === item ? 'active' : ''} onClick={() => setInterval(item)} data-testid={`button-timeframe-${item}`}>{item}</button>)}</div><div className="top-actions"><button className="icon-button" onClick={onCompact} title="Toggle compact layout" data-testid="button-layout-toggle">{compactMode ? <LayoutPanelLeft size={15} /> : <Grid2X2 size={15} />}</button><button className={`icon-button ${secondaryOpen ? 'is-active' : ''}`} onClick={onSecondary} title="Show secondary analysis surfaces" aria-expanded={secondaryOpen} data-testid="button-secondary-surfaces"><SlidersHorizontal size={15} /></button><button className="icon-button liq-quick-open" onClick={onLiquidation} title="Open Liquidation Heatmap and Delta Divergence" data-testid="button-open-liquidation"><Flame size={14} /><span>LIQ</span></button><button className={`feed-button ${paused ? 'is-paused' : ''}`} onClick={onPause} data-testid="button-pause-feed">{paused ? <Play size={13} /> : <Pause size={13} />}{paused ? 'Resume' : 'Pause feed'}</button><FeedLatency latencyMs={latencyMs} status={status} /><StatusPill status={status} onReconnect={onReconnect} /></div></header><div className="ticker-strip"><div className="ticker-label"><Activity size={13} /> LIVE BINANCE FEED</div><div className="ticker-copy">Aggressive flow, liquidity & execution pressure <span>•</span> select LIQ for liquidation heatmap</div><div className="ticker-right"><span className="live-bar" /> stream interval 100ms <StreamHealth status={status} lastMessageAt={lastMessageAt} /><span className="ticker-time">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} UTC</span></div></div></>;
 }
@@ -122,6 +126,8 @@ function ModuleRail() {
   const focusModule = (key: string) => document.getElementById(key)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   return <nav className="module-rail" aria-label="Terminal modules"><div className="module-rail-label">MODULES</div>{modules.map((module, index) => <button key={module.key} className={`module-item ${index < 3 ? 'primary' : ''}`} onClick={() => focusModule(module.key)} data-testid={`button-module-${module.key}`}><span className="module-number">{module.number}</span><span className="module-copy"><strong>{module.title}</strong><small>{module.detail}</small></span><i className="module-live">LIVE</i></button>)}</nav>;
 }
+
+const MemoModuleRail = memo(ModuleRail);
 
 function Overview({ symbol, price, change, quoteVolume, bids, asks, candles, status, onReconnect }: { symbol: string; price: number | null; change: number | null; quoteVolume: number | null; bids: DepthLevel[]; asks: DepthLevel[]; candles: Candle[]; status: MarketStatus; onReconnect: () => void }) {
   const bestBid = bids[0]?.price ?? null;
@@ -670,7 +676,7 @@ function useChartDrawingTools(config: ChartDrawingConfig, symbol: string, interv
         });
       }
     }
-  }, [drawingTool, rectangles, draft, selectedId, settingsOpen, config.enabled, config.visibleStart, config.visibleEnd, config.width, config.height, config.pad, config.min, config.max, config.span, config.xStep]);
+  }, [drawingTool, rectangles, draft, selectedId, settingsOpen, config.enabled, config.visibleStart, config.visibleEnd, config.width, config.height, config.pad.l, config.pad.r, config.pad.t, config.pad.b, config.min, config.max, config.span, config.xStep]);
 }
 
 const defaultIndicatorVisibility: IndicatorVisibility = {
@@ -1212,7 +1218,7 @@ function AppShell() {
   const effectiveStart = Math.max(0, effectiveEnd - visibleCount);
   const toggleFavorite = (value: string) => setFavorites((items) => items.includes(value) ? items.filter((item) => item !== value) : [...items, value]);
   const changeInterval = (value: string) => { setHoveredTime(null); setWindowEnd(0); setInterval(value); };
-  const selectSymbol = (value: string) => { setHoveredTime(null); setWindowEnd(0); setSymbol(value); };
+  const selectSymbol = useCallback((value: string) => { setHoveredTime(null); setWindowEnd(0); setSymbol(value); }, []);
   const changeContract = (value: ContractType) => {
     setContractType(value);
     setHoveredTime(null);
@@ -1256,9 +1262,9 @@ function AppShell() {
       <div className="terminal-body">
         <div className="main-grid">
           <div className="left-column flow-panel-stack">
-             <VolumeScreener symbols={symbols} selected={symbol} onSelect={selectSymbol} />
-             <OpenInterestScreener symbols={symbols} contractType={contractType} selected={symbol} onSelect={selectSymbol} />
-             <MoveRadar symbols={symbols} contractType={contractType} selected={symbol} onSelect={selectSymbol} />
+             <MemoVolumeScreener symbols={symbols} selected={symbol} onSelect={selectSymbol} />
+             <MemoOpenInterestScreener symbols={symbols} contractType={contractType} selected={symbol} onSelect={selectSymbol} />
+             <MemoMoveRadar symbols={symbols} contractType={contractType} selected={symbol} onSelect={selectSymbol} />
              <IndicatorControlPanel visibility={indicatorVisibility} onChange={toggleIndicator} />
             <ChartNavigation candles={candles} visibleCount={visibleCount} onVisibleCount={(value) => { setVisibleCount(value); setWindowEnd(0); }} windowEnd={effectiveEnd} onWindowEnd={setWindowEnd} />
             <Panel id="price-action" title="Coin Price Chart (e.g., BTC/USDT Perpetual)" hint="Live OHLC price action with volume profile, point of control and visible orderbook liquidity walls.">
@@ -1313,7 +1319,7 @@ function AppShell() {
         </div>
       </div>
       <div className="secondary-surfaces">
-        <div className="secondary-rail-wrap"><ModuleRail /></div>
+        <div className="secondary-rail-wrap"><MemoModuleRail /></div>
         <LiquidationAnalytics
           symbol={symbol}
           contractType={contractType}

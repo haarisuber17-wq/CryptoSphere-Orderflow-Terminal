@@ -50,7 +50,18 @@ export default function VolumeProfile3D({
   const sceneRef = useRef<Scene | null>(null);
   const cameraRef = useRef<OrthographicCamera | null>(null);
   const rendererRef = useRef<WebGLRenderer | null>(null);
+  const [profileFrame, setProfileFrame] = useState(() => ({ profile, minPrice, maxPrice }));
+  const latestProfileFrameRef = useRef(profileFrame);
   const [ready, setReady] = useState(false);
+  latestProfileFrameRef.current = { profile, minPrice, maxPrice };
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const latest = latestProfileFrameRef.current;
+      setProfileFrame((current) => current === latest ? current : latest);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -209,14 +220,14 @@ export default function VolumeProfile3D({
         opacity: 0.95,
       }),
     };
-    const maxVolume = Math.max(1, ...profile.map((node) => node.volume));
+    const maxVolume = Math.max(1, ...profileFrame.profile.map((node) => node.volume));
     const maxBarLength = (camera.right - camera.left) * 0.78;
-    const binHeight = Math.min(0.055, 0.66 / Math.max(1, profile.length));
-    const priceSpan = maxPrice - minPrice || 1;
+    const binHeight = Math.min(0.055, 0.66 / Math.max(1, profileFrame.profile.length));
+    const priceSpan = profileFrame.maxPrice - profileFrame.minPrice || 1;
     const depth = 0.14;
 
-    profile.forEach((node) => {
-      const y = (node.price - minPrice) / priceSpan - 0.5;
+    profileFrame.profile.forEach((node) => {
+      const y = (node.price - profileFrame.minPrice) / priceSpan - 0.5;
       const buyWidth = (maxBarLength * Math.max(0, node.buyVolume)) / maxVolume;
       const sellWidth =
         (maxBarLength * Math.max(0, node.sellVolume)) / maxVolume;
@@ -253,7 +264,7 @@ export default function VolumeProfile3D({
       geometries.forEach((geometry) => geometry.dispose());
       Object.values(materials).forEach((material) => material.dispose());
     };
-  }, [maxPrice, minPrice, profile, ready]);
+  }, [profileFrame, ready]);
 
   const overlayWidth = 120;
   const style = {

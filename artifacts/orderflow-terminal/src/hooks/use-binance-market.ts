@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
 
 export type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number; delta: number; buyVolume: number; sellVolume: number; directionBias: number; largeBuyVolume: number; largeSellVolume: number };
 export type DepthLevel = { price: number; qty: number; side: 'bid' | 'ask' };
@@ -141,10 +141,6 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
       pendingTradeUpdates = [];
       if (!batch.length) return;
 
-      setPrice(batch[batch.length - 1].price);
-      setTrades((items) => [...batch.slice(-42).reverse(), ...items].slice(0, 42));
-      setLevelExecutions([...levelExecutionMapRef.current.values()]);
-
       const candleInterval = intervalMs(interval);
       const changesByTime = new Map<number, { high: number; low: number; close: number; lastTradeTime: number }>();
       for (const trade of batch) {
@@ -158,44 +154,49 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
         });
       }
 
-      setCandles((items) => {
-        if (!items.length) return items;
-        const latest = items[items.length - 1];
-        const availableTimes = new Set(items.map((item) => item.time));
-        const changes = new Map<number, { high: number; low: number; close: number }>();
-        for (const [time, update] of changesByTime) {
-          const targetTime = availableTimes.has(time)
-            ? time
-            : update.lastTradeTime >= latest.time && update.lastTradeTime < latest.time + candleInterval
-              ? latest.time
-              : null;
-          if (targetTime == null) continue;
-          const current = changes.get(targetTime);
-          changes.set(targetTime, {
-            high: Math.max(current?.high ?? update.high, update.high),
-            low: Math.min(current?.low ?? update.low, update.low),
-            close: update.close,
-          });
-        }
-        if (!changes.size) return items;
+      startTransition(() => {
+        setPrice(batch[batch.length - 1].price);
+        setTrades((items) => [...batch.slice(-42).reverse(), ...items].slice(0, 42));
+        setLevelExecutions([...levelExecutionMapRef.current.values()]);
+        setCandles((items) => {
+          if (!items.length) return items;
+          const latest = items[items.length - 1];
+          const availableTimes = new Set(items.map((item) => item.time));
+          const changes = new Map<number, { high: number; low: number; close: number }>();
+          for (const [time, update] of changesByTime) {
+            const targetTime = availableTimes.has(time)
+              ? time
+              : update.lastTradeTime >= latest.time && update.lastTradeTime < latest.time + candleInterval
+                ? latest.time
+                : null;
+            if (targetTime == null) continue;
+            const current = changes.get(targetTime);
+            changes.set(targetTime, {
+              high: Math.max(current?.high ?? update.high, update.high),
+              low: Math.min(current?.low ?? update.low, update.low),
+              close: update.close,
+            });
+          }
+          if (!changes.size) return items;
 
-        return items.map((candle) => {
-          const update = changes.get(candle.time);
-          if (!update) return candle;
-          const flow = deltaRef.current.get(candle.time);
-          if (!flow) return { ...candle, ...update };
-          const delta = flow.buy - flow.sell;
-          const total = flow.buy + flow.sell;
-          return {
-            ...candle,
-            ...update,
-            delta,
-            buyVolume: flow.buy,
-            sellVolume: flow.sell,
-            directionBias: total ? delta / total : candle.directionBias,
-            largeBuyVolume: flow.largeBuy,
-            largeSellVolume: flow.largeSell,
-          };
+          return items.map((candle) => {
+            const update = changes.get(candle.time);
+            if (!update) return candle;
+            const flow = deltaRef.current.get(candle.time);
+            if (!flow) return { ...candle, ...update };
+            const delta = flow.buy - flow.sell;
+            const total = flow.buy + flow.sell;
+            return {
+              ...candle,
+              ...update,
+              delta,
+              buyVolume: flow.buy,
+              sellVolume: flow.sell,
+              directionBias: total ? delta / total : candle.directionBias,
+              largeBuyVolume: flow.largeBuy,
+              largeSellVolume: flow.largeSell,
+            };
+          });
         });
       });
     };
@@ -466,7 +467,7 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
         if (isLarge) current[trade.side === 'buy' ? 'largeBuy' : 'largeSell'] += trade.qty;
         deltaRef.current.set(candleTime, current);
         pendingTradeUpdates.push(trade);
-        if (tradeUiFlushTimer == null) tradeUiFlushTimer = window.setTimeout(flushTradeUpdates, 100);
+        if (tradeUiFlushTimer == null) tradeUiFlushTimer = window.setTimeout(flushTradeUpdates, 33);
        } else if (payload.stream.endsWith('@depth@100ms')) {
          applyDepthUpdate(data as DepthUpdate);
       } else if (payload.stream.includes('@kline_')) {
