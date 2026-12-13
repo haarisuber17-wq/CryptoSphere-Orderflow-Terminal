@@ -3,12 +3,14 @@ import { Route, Router as WouterRouter, Switch } from 'wouter';
 import { Activity, ArrowDownUp, BarChart3, BellRing, BookOpen, ChevronDown, CircleHelp, Crosshair, Expand, Flame, Grid2X2, LayoutPanelLeft, Minimize2, Pause, Play, RotateCcw, Search, ShieldCheck, SlidersHorizontal, Star, Sun, Target, TrendingDown, TrendingUp, X } from 'lucide-react';
 import AbsorptionVisualizer from '@/components/absorption-visualizer';
 import DomVisualizer from '@/components/dom-visualizer';
+import ExecutionFlowPanel from '@/components/execution-flow-panel';
 import { IcebergRadar } from '@/components/iceberg-radar';
 import LiquidationAnalytics from '@/components/liquidation-analytics';
 import MarketProfilePanel from '@/components/market-profile-panel';
 import MarketRegimeDetector from '@/components/market-regime-detector';
 import MoveRadar from '@/components/move-radar';
 import OpenInterestScreener from '@/components/open-interest-screener';
+import SpoofingDetectionPanel from '@/components/spoofing-detection-panel';
 import VolumeProfile3D from '@/components/volume-profile-3d';
 import type { IcebergAlert } from '@/hooks/use-iceberg-engine';
 import { useBinanceMarket, useMarketPulse, usePerpetualSymbols, type Candle, type ContractType, type DepthLevel, type LevelExecution, type Liquidation, type MarketStatus, type SymbolInfo, type Trade } from '@/hooks/use-binance-market';
@@ -112,18 +114,74 @@ function TopBar({ symbol, setSymbol, interval, setInterval, favorites, onFavorit
   return <><header className="topbar"><div className="brand"><div className="brand-orb" aria-hidden="true"><span className="brand-orb-core" /><span className="brand-orb-ring brand-orb-ring-a" /><span className="brand-orb-ring brand-orb-ring-b" /></div><div className="brand-copy"><strong>CryptoSphere</strong><small>OrdeFlow Terminal</small><small className="brand-market">BINANCE / {contractType.toUpperCase()}</small></div></div><div className="top-divider" /><div className="contract-switch" aria-label="Contract type"><button className={contractType === 'usdt-m' ? 'active' : ''} onClick={() => setContractType('usdt-m')} data-testid="button-contract-usdt">USDT-M</button><button className={contractType === 'coin-m' ? 'active coin' : ''} onClick={() => setContractType('coin-m')} data-testid="button-contract-coin">COIN-M</button></div><SymbolPicker {...{ symbol, symbols, favorites, contractType, onSelect: setSymbol, onFavorite }} /><div className="control-group timeframes">{timeframes.map((item) => <button key={item} className={interval === item ? 'active' : ''} onClick={() => setInterval(item)} data-testid={`button-timeframe-${item}`}>{item}</button>)}</div><div className="top-actions"><button className="icon-button" onClick={onCompact} title="Toggle compact layout" data-testid="button-layout-toggle">{compactMode ? <LayoutPanelLeft size={15} /> : <Grid2X2 size={15} />}</button><button className={`icon-button ${secondaryOpen ? 'is-active' : ''}`} onClick={onSecondary} title="Show secondary analysis surfaces" aria-expanded={secondaryOpen} data-testid="button-secondary-surfaces"><SlidersHorizontal size={15} /></button><button className="icon-button liq-quick-open" onClick={onLiquidation} title="Open Liquidation Heatmap and Delta Divergence" data-testid="button-open-liquidation"><Flame size={14} /><span>LIQ</span></button><button className={`feed-button ${paused ? 'is-paused' : ''}`} onClick={onPause} data-testid="button-pause-feed">{paused ? <Play size={13} /> : <Pause size={13} />}{paused ? 'Resume' : 'Pause feed'}</button><FeedLatency latencyMs={latencyMs} status={status} /><StatusPill status={status} onReconnect={onReconnect} /></div></header><div className="ticker-strip"><div className="ticker-label"><Activity size={13} /> LIVE BINANCE FEED</div><div className="ticker-copy">Aggressive flow, liquidity & execution pressure <span>•</span> select LIQ for liquidation heatmap</div><div className="ticker-right"><span className="live-bar" /> stream interval 100ms <StreamHealth status={status} lastMessageAt={lastMessageAt} /><span className="ticker-time">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} UTC</span></div></div></>;
 }
 
+function TerminalOverview({ expanded, onToggle, onExplore }: { expanded: boolean; onToggle: () => void; onExplore: () => void }) {
+  if (!expanded) {
+    return <button className="terminal-overview-collapsed" onClick={onToggle} aria-expanded={false}>
+      <Activity size={13} />
+      <span>TERMINAL OVERVIEW</span>
+      <small>Show platform guide</small>
+      <ChevronDown size={13} />
+    </button>;
+  }
+
+  return <section className="terminal-overview" aria-labelledby="terminal-overview-title">
+    <div className="terminal-overview-top">
+      <div className="terminal-overview-copy">
+        <div className="terminal-overview-kicker"><span /> BINANCE FUTURES · LIVE MARKET ANALYSIS</div>
+        <h1 id="terminal-overview-title">Understand the market before you trade.</h1>
+        <p>CryptoSphere Orderflow Terminal brings price action, order flow, liquidity and risk context into one crypto futures workspace. Use these views to research conditions and plan your own decisions—not to receive guaranteed trade signals or execute orders.</p>
+        <div className="terminal-overview-actions">
+          <button onClick={onExplore}><BarChart3 size={13} /> EXPLORE THE LIVE CHART <ArrowDownUp size={12} /></button>
+          <span><ShieldCheck size={12} /> PUBLIC DATA · ANALYSIS ONLY</span>
+        </div>
+      </div>
+      <div className="terminal-overview-focus">
+        <div className="terminal-overview-focus-icon"><Target size={17} /></div>
+        <div>
+          <strong>ONE MARKET. MULTIPLE LENSES.</strong>
+          <span>Compare structure, aggressive trading, resting liquidity and risk before deciding whether a setup fits your plan.</span>
+        </div>
+      </div>
+    </div>
+    <div className="terminal-overview-features">
+      <article>
+        <span className="terminal-feature-icon price"><BarChart3 size={13} /></span>
+        <div><strong>PRICE & STRUCTURE</strong><p>Candles, VWAP, volume and market profiles, regime context and divergence views.</p></div>
+      </article>
+      <article>
+        <span className="terminal-feature-icon flow"><Activity size={13} /></span>
+        <div><strong>ORDER FLOW</strong><p>Taker trades, pressure and direction balance, synthetic bars and price-level aggregates.</p></div>
+      </article>
+      <article>
+        <span className="terminal-feature-icon liquidity"><ArrowDownUp size={13} /></span>
+        <div><strong>LIQUIDITY & EVENTS</strong><p>Order book, heatmap, walls, absorption, iceberg estimates, liquidations and suspected rapid-pull alerts.</p></div>
+      </article>
+      <article>
+        <span className="terminal-feature-icon risk"><ShieldCheck size={13} /></span>
+        <div><strong>TRADE PREPARATION</strong><p>Screeners, session context and a risk calculator for reviewing size, entry, stop and target.</p></div>
+      </article>
+    </div>
+    <div className="terminal-overview-bottom">
+      <span><BookOpen size={12} /> Profiles and surveillance flags are estimates; public depth does not reveal individual order intent.</span>
+      <button onClick={onToggle} aria-expanded={true}>COLLAPSE OVERVIEW <ChevronDown size={12} /></button>
+    </div>
+  </section>;
+}
+
 function ModuleRail() {
   const modules = [
     { key: 'price-action', number: '01', title: 'Primary Price Action', detail: 'OHLC / VWAP / walls' },
-    { key: 'market-profile', number: '02', title: 'Market Profile', detail: 'TPO / Composite / Dynamic' },
-    { key: 'flow-pressure', number: '03', title: 'Cumulative Price Pressure', detail: 'OHLC flow / delta' },
-    { key: 'flow-direction', number: '04', title: 'Candle Direction Balance', detail: 'buyer vs seller attack' },
-    { key: 'liquidity-heatmap', number: '05', title: 'Liquidity Heatmap', detail: 'resting order depth' },
-    { key: 'recent-tape', number: '06', title: 'Trade Tape', detail: 'aggressive executions' },
-    { key: 'absorption-visualizer', number: '07', title: 'Absorption Visualizer', detail: 'traps / price refusal' },
-    { key: 'dom-liquidity', number: '08', title: 'DOM Liquidity Walls', detail: 'passive POI absorption' },
-    { key: 'iceberg-radar', number: '09', title: 'Iceberg Liquidity Radar', detail: 'hidden institutional flow' },
-    { key: 'liquidation-analytics', number: '10', title: 'Liquidation Heatmap', detail: 'exchange force orders / CVD' },
+    { key: 'flow-pressure', number: '02', title: 'Cumulative Price Pressure', detail: 'OHLC flow / delta' },
+    { key: 'flow-direction', number: '03', title: 'Candle Direction Balance', detail: 'buyer vs seller attack' },
+    { key: 'market-profile', number: '04', title: 'Market Profile', detail: 'TPO / Composite / Dynamic' },
+    { key: 'execution-flow-lab', number: '05', title: 'Execution Flow Lab', detail: 'Filters / Synthetic / Orders' },
+    { key: 'spoofing-detection', number: '06', title: 'Spoofing Detection', detail: 'rapid liquidity pulls' },
+    { key: 'liquidity-heatmap', number: '07', title: 'Liquidity Heatmap', detail: 'resting order depth' },
+    { key: 'recent-tape', number: '08', title: 'Trade Tape', detail: 'aggressive executions' },
+    { key: 'absorption-visualizer', number: '09', title: 'Absorption Visualizer', detail: 'traps / price refusal' },
+    { key: 'dom-liquidity', number: '10', title: 'DOM Liquidity Walls', detail: 'passive POI absorption' },
+    { key: 'iceberg-radar', number: '11', title: 'Iceberg Liquidity Radar', detail: 'hidden institutional flow' },
+    { key: 'liquidation-analytics', number: '12', title: 'Liquidation Heatmap', detail: 'exchange force orders / CVD' },
   ];
   const focusModule = (key: string) => document.getElementById(key)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   return <nav className="module-rail" aria-label="Terminal modules"><div className="module-rail-label">MODULES</div>{modules.map((module, index) => <button key={module.key} className={`module-item ${index < 3 ? 'primary' : ''}`} onClick={() => focusModule(module.key)} data-testid={`button-module-${module.key}`}><span className="module-number">{module.number}</span><span className="module-copy"><strong>{module.title}</strong><small>{module.detail}</small></span><i className="module-live">LIVE</i></button>)}</nav>;
@@ -1173,6 +1231,7 @@ function AppShell() {
   const [symbol, setSymbol] = useState('BTCUSDT');
   const [contractType, setContractType] = useState<ContractType>('usdt-m');
   const [interval, setInterval] = useState('5m');
+  const [overviewExpanded, setOverviewExpanded] = useState(true);
   const [hoveredTime, setHoveredTime] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
   const [compactMode, setCompactMode] = useState(false);
@@ -1188,7 +1247,7 @@ function AppShell() {
   const previousDivergenceTypeRef = useRef<{ scope: string; type: DivergenceType | null }>({ scope: '', type: null });
   const seenDivergenceKeysRef = useRef<{ scope: string; keys: Set<string> }>({ scope: '', keys: new Set() });
   const { symbols } = usePerpetualSymbols(contractType);
-  const { candles, bids, asks, trades, levelExecutions, liquidations, price, change, quoteVolume, status, lastMessageAt, latencyMs, reconnect } = useBinanceMarket(symbol, interval, paused, contractType);
+  const { candles, bids, asks, depthChanges, trades, tradeHistory, tradeFeedMode, tradeFeedError, levelExecutions, liquidations, price, change, quoteVolume, status, lastMessageAt, latencyMs, reconnect } = useBinanceMarket(symbol, interval, paused, contractType);
   const pulse = useMarketPulse(symbol, contractType);
   const pressureDivergences = useMemo(() => detectDivergences(candles, 'pressure'), [candles]);
   const directionDivergences = useMemo(() => detectDivergences(candles, 'direction'), [candles]);
@@ -1268,11 +1327,13 @@ function AppShell() {
     setSecondaryOpen(true);
     window.setTimeout(() => document.getElementById('liquidation-analytics')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
   };
+  const exploreLiveChart = () => document.getElementById('price-action')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   return <main className={`${compactMode ? 'terminal compact' : 'terminal'}${chartFullscreen ? ' chart-fullscreen' : ''}${secondaryOpen ? ' secondary-open' : ''}`}>
      <TopBar {...{ symbol, setSymbol: selectSymbol, interval, setInterval: changeInterval, favorites, onFavorite: toggleFavorite, symbols, contractType, setContractType: changeContract, status, lastMessageAt, latencyMs, onReconnect: reconnect, paused, onPause: () => setPaused((value) => !value), compactMode, onCompact: () => setCompactMode((value) => !value), secondaryOpen, onSecondary: () => setSecondaryOpen((value) => !value), onLiquidation: openLiquidationModule }} />
     {divergenceAlert && <DivergenceAlert event={divergenceAlert} onDismiss={() => setDivergenceAlert(null)} />}
     <div className="workspace">
+      <TerminalOverview expanded={overviewExpanded} onToggle={() => setOverviewExpanded((value) => !value)} onExplore={exploreLiveChart} />
       <div className="terminal-body">
         <div className="main-grid">
           <div className="left-column flow-panel-stack">
@@ -1301,9 +1362,6 @@ function AppShell() {
                    <CandleChart symbol={symbol} candles={candles} compactMode={compactMode} interval={interval} bids={bids} asks={asks} trades={trades} levelExecutions={levelExecutions} price={price} divergences={divergences} events={events} absorptionZones={indicatorVisibility.absorptionZones ? absorptionAnalysis.zones : []} icebergAlerts={indicatorVisibility.icebergOrders ? icebergAlerts : []} visibility={indicatorVisibility} hoveredTime={hoveredTime} onHover={setHoveredTime} onPan={panChart} onZoom={zoomChart} riskLevels={riskLevels} onRiskChange={setRiskLevels} visibleStart={effectiveStart} visibleEnd={effectiveEnd} scaleMode="linear" autoFit />
               <div className="chart-study-strip"><span><i className="study-line vwap-line" /> SESSION VWAP</span><span><i className="study-line wall-line" /> LIQUIDITY WALLS</span><span><i className="study-line poc-line" /> POC / 3D BUY-SELL PROFILE</span><span className="chart-study-note">Green = buy pressure; red = sell pressure</span></div>
              </Panel>
-             <Panel id="market-profile" title="TPO / COMPOSITE / DYNAMIC PROFILE" hint="Time-at-price TPOs, combined session volume and configurable rolling profiles. Values are estimated from available candle OHLC ranges.">
-               <MarketProfilePanel candles={candles} symbol={symbol} />
-             </Panel>
              <Panel id="flow-pressure" title="CUMULATIVE CANDLE / PRICE PRESSURE" hint="The running aggressive-volume balance. Green means buyers are dominant; red means sellers are dominant. Divergence lines compare price lows/highs to this flow series.">
                <div className="flow-module-head"><span className="instrument-label">{symbol} <small>· {interval}</small></span><span className="live-tag"><i /> LIVE</span></div>
                <div className="flow-module-subtitle">OHLC structural pressure flow · buyer initiation vs seller rejection and range activity</div>
@@ -1317,6 +1375,15 @@ function AppShell() {
               <FlowTimeAxis candles={candles.slice(effectiveStart, effectiveEnd)} interval={interval} />
               <FlowReadout candles={candles} kind="direction" />
             </Panel>
+             <Panel id="market-profile" title="TPO / COMPOSITE / DYNAMIC PROFILE" hint="Time-at-price TPOs, combined session volume and configurable rolling profiles. Values are estimated from available candle OHLC ranges.">
+               <MarketProfilePanel candles={candles} symbol={symbol} />
+             </Panel>
+             <Panel id="execution-flow-lab" title="EXECUTION FLOW LAB" hint="Filter public aggregate trades, build synthetic activity bars and inspect taker volume grouped by price. The live trade buffer is limited to 2,000 aggregate prints.">
+               <ExecutionFlowPanel trades={tradeHistory} symbol={symbol} feedMode={tradeFeedMode} feedError={tradeFeedError} />
+             </Panel>
+             <Panel id="spoofing-detection" title="SPOOFING DETECTION RADAR" hint="Heuristic alerts for large displayed liquidity additions that are rapidly pulled with little matched execution. Aggregate depth cannot prove intent.">
+               <SpoofingDetectionPanel symbol={symbol} depthChanges={depthChanges} trades={tradeHistory} feedMode={tradeFeedMode} />
+             </Panel>
              <FlowDetailCard candles={candles} hoveredTime={hoveredTime} />
               <AbsorptionVisualizer candles={candles} trades={trades} depth={[...bids, ...asks]} levelExecutions={levelExecutions} price={price} />
               <DomVisualizer bids={bids} asks={asks} price={price} symbol={symbol} />

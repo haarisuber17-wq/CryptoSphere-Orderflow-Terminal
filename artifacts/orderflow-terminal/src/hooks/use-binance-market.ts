@@ -2,11 +2,13 @@ import { startTransition, useCallback, useEffect, useRef, useState } from 'react
 
 export type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number; delta: number; buyVolume: number; sellVolume: number; directionBias: number; largeBuyVolume: number; largeSellVolume: number };
 export type DepthLevel = { price: number; qty: number; side: 'bid' | 'ask' };
-export type Trade = { id: number; price: number; qty: number; notional: number; time: number; side: 'buy' | 'sell'; isLarge: boolean };
+export type DepthBookChange = { id: number; symbol: string; side: 'bid' | 'ask'; price: number; previousQty: number; qty: number; time: number };
+export type Trade = { id: number; symbol: string; price: number; qty: number; notional: number; time: number; side: 'buy' | 'sell'; isLarge: boolean };
 export type LevelExecution = { price: number; side: Trade['side']; qty: number; notional: number; tradeCount: number; candleTime: number };
 export type Liquidation = { id: number; price: number; qty: number; notional: number; time: number; side: 'buy' | 'sell' };
 export type MarketStatus = 'connecting' | 'connected' | 'disconnected' | 'paused' | 'error';
 export type ContractType = 'usdt-m' | 'coin-m';
+export type TradeFeedMode = 'waiting' | 'websocket' | 'rest-fallback' | 'error';
 export type SymbolInfo = { symbol: string; baseAsset: string; quoteAsset: string; contractType: ContractType; volume: number; volumeSpike: number; change: number; lastPrice: number; contractSize?: number | null };
 export type MarketPulse = { openInterest: number | null; fundingRate: number | null; markPrice: number | null; nextFundingTime: number | null; updatedAt: number | null };
 export type OpenInterestMarket = {
@@ -40,7 +42,11 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
   const [candles, setCandles] = useState<Candle[]>([]);
   const [bids, setBids] = useState<DepthLevel[]>([]);
   const [asks, setAsks] = useState<DepthLevel[]>([]);
+  const [depthChanges, setDepthChanges] = useState<DepthBookChange[]>([]);
   const [trades, setTrades] = useState<Trade[]>([]);
+  const [tradeHistory, setTradeHistory] = useState<Trade[]>([]);
+  const [tradeFeedMode, setTradeFeedMode] = useState<TradeFeedMode>('waiting');
+  const [tradeFeedError, setTradeFeedError] = useState<string | null>(null);
   const [levelExecutions, setLevelExecutions] = useState<LevelExecution[]>([]);
   const [liquidations, setLiquidations] = useState<Liquidation[]>([]);
   const [price, setPrice] = useState<number | null>(null);
@@ -51,8 +57,10 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [reconnectKey, setReconnectKey] = useState(0);
   const socketRef = useRef<WebSocket | null>(null);
+  const depthChangeIdRef = useRef(0);
   const deltaRef = useRef<Map<number, { buy: number; sell: number; largeBuy: number; largeSell: number }>>(new Map());
   const recentNotionalRef = useRef<number[]>([]);
+  const tradeHistoryRef = useRef<Trade[]>([]);
   const levelExecutionMapRef = useRef<Map<string, LevelExecution>>(new Map());
   const levelExecutionCandleRef = useRef<number | null>(null);
 
@@ -81,10 +89,44 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
     let serverClockOffsetMs: number | null = null;
     let lastFeedUiUpdateAt = 0;
     let clockSyncTimer: number | undefined;
+    let depthChangeFlushTimer: number | undefined;
     let tradeUiFlushTimer: number | undefined;
+    let tradeRestPollTimer: number | undefined;
+    let lastTradeHistoryUiUpdateAt = 0;
+    let lastAggTradeSocketAt = 0;
+    let tradeRestCursor: number | null = null;
+    let tradeRestPollInFlight = false;
+    let currentTradeFeedMode: TradeFeedMode = 'waiting';
     let pendingTradeUpdates: Trade[] = [];
+    let pendingDepthChanges: DepthBookChange[] = [];
+    const seenTradeIds = new Set<number>();
+    const seenTradeIdOrder: number[] = [];
     const apiPrefix = contractType === 'usdt-m' ? 'fapi' : 'dapi';
     const depthUrl = `${rest}/${apiPrefix}/v1/depth?symbol=${symbol}&limit=50`;
+    setTradeFeedMode('waiting');
+    setTradeFeedError(null);
+
+    const flushDepthChanges = () => {
+      depthChangeFlushTimer = undefined;
+      const batch = pendingDepthChanges;
+      pendingDepthChanges = [];
+      if (cancelled || !batch.length) return;
+      setDepthChanges((items) => [...items, ...batch].slice(-4_000));
+    };
+
+    const recordDepthChange = (side: DepthBookChange['side'], price: number, previousQty: number, qty: number) => {
+      if (previousQty === qty) return;
+      pendingDepthChanges.push({
+        id: ++depthChangeIdRef.current,
+        symbol,
+        side,
+        price,
+        previousQty,
+        qty,
+        time: Date.now(),
+      });
+      if (depthChangeFlushTimer == null) depthChangeFlushTimer = window.setTimeout(flushDepthChanges, 120);
+    };
 
     const syncServerClock = async () => {
       let bestSample: { offsetMs: number; roundTripMs: number } | null = null;
@@ -154,6 +196,15 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
         });
       }
 
+      tradeHistoryRef.current.push(...batch);
+      if (tradeHistoryRef.current.length > 2_000) {
+        tradeHistoryRef.current.splice(0, tradeHistoryRef.current.length - 2_000);
+      }
+      const publishTradeHistory = Date.now() - lastTradeHistoryUiUpdateAt >= 250;
+      const tradeHistorySnapshot = publishTradeHistory ? [...tradeHistoryRef.current] : null;
+      if (publishTradeHistory) lastTradeHistoryUiUpdateAt = Date.now();
+
+      if (tradeHistorySnapshot) setTradeHistory(tradeHistorySnapshot);
       startTransition(() => {
         setPrice(batch[batch.length - 1].price);
         setTrades((items) => [...batch.slice(-42).reverse(), ...items].slice(0, 42));
@@ -199,6 +250,69 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
           });
         });
       });
+    };
+
+    const updateTradeFeedMode = (mode: TradeFeedMode, error: string | null = null) => {
+      if (currentTradeFeedMode !== mode) {
+        currentTradeFeedMode = mode;
+        setTradeFeedMode(mode);
+      }
+      if (mode !== 'error') setTradeFeedError(null);
+      else if (error) setTradeFeedError(error);
+    };
+
+    const enqueueTrade = (id: number, price: number, qty: number, time: number, side: Trade['side']) => {
+      if (![id, price, qty, time].every(Number.isFinite) || price <= 0 || qty <= 0 || seenTradeIds.has(id)) return;
+      seenTradeIds.add(id);
+      seenTradeIdOrder.push(id);
+      if (seenTradeIdOrder.length > 4_000) {
+        const oldestId = seenTradeIdOrder.shift();
+        if (oldestId != null) seenTradeIds.delete(oldestId);
+      }
+
+      const notional = price * qty;
+      const recent = recentNotionalRef.current;
+      const sorted = [...recent.slice(-40), notional].sort((a, b) => a - b);
+      const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
+      const isLarge = notional >= Math.max(25_000, median * 6);
+      recentNotionalRef.current = [...recent.slice(-80), notional];
+      const trade: Trade = { id, symbol, price, qty, notional, time, side, isLarge };
+      updateLevelExecutions(trade);
+      const candleTime = Math.floor(trade.time / intervalMs(interval)) * intervalMs(interval);
+      const current = deltaRef.current.get(candleTime) ?? { buy: 0, sell: 0, largeBuy: 0, largeSell: 0 };
+      current[trade.side === 'buy' ? 'buy' : 'sell'] += trade.qty;
+      if (isLarge) current[trade.side === 'buy' ? 'largeBuy' : 'largeSell'] += trade.qty;
+      deltaRef.current.set(candleTime, current);
+      pendingTradeUpdates.push(trade);
+      if (tradeUiFlushTimer == null) tradeUiFlushTimer = window.setTimeout(flushTradeUpdates, 33);
+    };
+
+    const pollRestAggTrades = async () => {
+      if (cancelled || paused || tradeRestPollInFlight || (lastAggTradeSocketAt && Date.now() - lastAggTradeSocketAt < 5_000)) return;
+      tradeRestPollInFlight = true;
+      try {
+        const fromId = tradeRestCursor == null ? '' : `&fromId=${tradeRestCursor}`;
+        const response = await fetch(`${rest}/${apiPrefix}/v1/aggTrades?symbol=${encodeURIComponent(symbol)}${fromId}&limit=1000`, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`Binance aggregate-trades REST request failed (${response.status})`);
+        const payload = await response.json() as Array<{ a?: unknown; p?: unknown; q?: unknown; T?: unknown; m?: unknown }>;
+        for (const item of payload) {
+          const id = num(item.a);
+          const price = num(item.p);
+          const qty = num(item.q);
+          const time = num(item.T);
+          if (![id, price, qty, time].every(Number.isFinite)) throw new Error('Binance returned an invalid aggregate-trade record');
+          enqueueTrade(id, price, qty, time, item.m ? 'sell' : 'buy');
+          tradeRestCursor = Math.max(tradeRestCursor ?? id, id + 1);
+        }
+        updateTradeFeedMode(lastAggTradeSocketAt && Date.now() - lastAggTradeSocketAt < 5_000 ? 'websocket' : 'rest-fallback');
+      } catch (error) {
+        if (!cancelled) {
+          updateTradeFeedMode('error', error instanceof Error ? error.message : String(error));
+          console.error('Failed to retrieve Binance aggregate trades.', error);
+        }
+      } finally {
+        tradeRestPollInFlight = false;
+      }
     };
 
     const scheduleReconnect = () => {
@@ -287,16 +401,20 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
         const priceValue = num(levelPrice);
         const quantityValue = num(quantity);
         if (Number.isFinite(priceValue) && Number.isFinite(quantityValue)) {
+          const previousQty = depthBook.bids.get(priceValue) ?? 0;
           if (quantityValue === 0) depthBook.bids.delete(priceValue);
           else depthBook.bids.set(priceValue, quantityValue);
+          recordDepthChange('bid', priceValue, previousQty, quantityValue);
         }
       }
       for (const [levelPrice, quantity] of (data.a as string[][] | undefined) ?? []) {
         const priceValue = num(levelPrice);
         const quantityValue = num(quantity);
         if (Number.isFinite(priceValue) && Number.isFinite(quantityValue)) {
+          const previousQty = depthBook.asks.get(priceValue) ?? 0;
           if (quantityValue === 0) depthBook.asks.delete(priceValue);
           else depthBook.asks.set(priceValue, quantityValue);
+          recordDepthChange('ask', priceValue, previousQty, quantityValue);
         }
       }
       lastDepthUpdateId = finalUpdateId;
@@ -308,7 +426,9 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
       setCandles([]);
       setBids([]);
       setAsks([]);
+      setDepthChanges([]);
       setTrades([]);
+      setTradeHistory([]);
       setLevelExecutions([]);
       setLiquidations([]);
       setPrice(null);
@@ -317,6 +437,7 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
       setLatencyMs(null);
       deltaRef.current = new Map();
       recentNotionalRef.current = [];
+      tradeHistoryRef.current = [];
       levelExecutionMapRef.current = new Map();
       levelExecutionCandleRef.current = null;
       try {
@@ -453,21 +574,9 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
         lastFeedUiUpdateAt = receivedAt;
       }
       if (payload.stream.endsWith('@aggTrade')) {
-        const notional = num(data.p) * num(data.q);
-        const recent = recentNotionalRef.current;
-        const sorted = [...recent.slice(-40), notional].sort((a, b) => a - b);
-        const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
-        const isLarge = notional >= Math.max(25_000, median * 6);
-        recentNotionalRef.current = [...recent.slice(-80), notional];
-        const trade: Trade = { id: num(data.a), price: num(data.p), qty: num(data.q), notional, time: num(data.T), side: data.m ? 'sell' : 'buy', isLarge };
-        updateLevelExecutions(trade);
-        const candleTime = Math.floor(trade.time / intervalMs(interval)) * intervalMs(interval);
-        const current = deltaRef.current.get(candleTime) ?? { buy: 0, sell: 0, largeBuy: 0, largeSell: 0 };
-        current[trade.side === 'buy' ? 'buy' : 'sell'] += trade.qty;
-        if (isLarge) current[trade.side === 'buy' ? 'largeBuy' : 'largeSell'] += trade.qty;
-        deltaRef.current.set(candleTime, current);
-        pendingTradeUpdates.push(trade);
-        if (tradeUiFlushTimer == null) tradeUiFlushTimer = window.setTimeout(flushTradeUpdates, 33);
+        lastAggTradeSocketAt = Date.now();
+        updateTradeFeedMode('websocket');
+        enqueueTrade(num(data.a), num(data.p), num(data.q), num(data.T), data.m ? 'sell' : 'buy');
        } else if (payload.stream.endsWith('@depth@100ms')) {
          applyDepthUpdate(data as DepthUpdate);
       } else if (payload.stream.includes('@kline_')) {
@@ -503,6 +612,8 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
          setLiquidations((items) => [liquidation, ...items].slice(0, 500));
       }
     };
+     void pollRestAggTrades();
+     tradeRestPollTimer = window.setInterval(() => void pollRestAggTrades(), 5_000);
      return () => {
        cancelled = true;
        if (reconnectTimer != null) window.clearTimeout(reconnectTimer);
@@ -510,13 +621,16 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
        if (clockSyncTimer != null) window.clearInterval(clockSyncTimer);
        if (candlePollTimer != null) window.clearInterval(candlePollTimer);
        if (tradeUiFlushTimer != null) window.clearTimeout(tradeUiFlushTimer);
+       if (depthChangeFlushTimer != null) window.clearTimeout(depthChangeFlushTimer);
+       if (tradeRestPollTimer != null) window.clearInterval(tradeRestPollTimer);
        pendingTradeUpdates = [];
+       pendingDepthChanges = [];
        socket.close();
        if (socketRef.current === socket) socketRef.current = null;
      };
    }, [contractType, symbol, interval, paused, reconnectKey]);
 
-  return { candles, bids, asks, trades, levelExecutions, liquidations, price, change, quoteVolume, status: paused ? 'paused' as MarketStatus : status, lastMessageAt, latencyMs, reconnect };
+  return { candles, bids, asks, depthChanges, trades, tradeHistory, tradeFeedMode, tradeFeedError, levelExecutions, liquidations, price, change, quoteVolume, status: paused ? 'paused' as MarketStatus : status, lastMessageAt, latencyMs, reconnect };
 }
 
 function intervalMs(interval: string) {
