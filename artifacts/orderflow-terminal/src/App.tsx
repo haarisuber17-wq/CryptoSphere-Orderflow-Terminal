@@ -5,6 +5,7 @@ import AbsorptionVisualizer from '@/components/absorption-visualizer';
 import DomVisualizer from '@/components/dom-visualizer';
 import { IcebergRadar } from '@/components/iceberg-radar';
 import LiquidationAnalytics from '@/components/liquidation-analytics';
+import MarketProfilePanel from '@/components/market-profile-panel';
 import MarketRegimeDetector from '@/components/market-regime-detector';
 import MoveRadar from '@/components/move-radar';
 import OpenInterestScreener from '@/components/open-interest-screener';
@@ -114,14 +115,15 @@ function TopBar({ symbol, setSymbol, interval, setInterval, favorites, onFavorit
 function ModuleRail() {
   const modules = [
     { key: 'price-action', number: '01', title: 'Primary Price Action', detail: 'OHLC / VWAP / walls' },
-    { key: 'flow-pressure', number: '02', title: 'Cumulative Price Pressure', detail: 'OHLC flow / delta' },
-    { key: 'flow-direction', number: '03', title: 'Candle Direction Balance', detail: 'buyer vs seller attack' },
-    { key: 'liquidity-heatmap', number: '04', title: 'Liquidity Heatmap', detail: 'resting order depth' },
-    { key: 'recent-tape', number: '05', title: 'Trade Tape', detail: 'aggressive executions' },
-    { key: 'absorption-visualizer', number: '06', title: 'Absorption Visualizer', detail: 'traps / price refusal' },
-     { key: 'dom-liquidity', number: '07', title: 'DOM Liquidity Walls', detail: 'passive POI absorption' },
-     { key: 'iceberg-radar', number: '08', title: 'Iceberg Liquidity Radar', detail: 'hidden institutional flow' },
-     { key: 'liquidation-analytics', number: '09', title: 'Liquidation Heatmap', detail: 'exchange force orders / CVD' },
+    { key: 'market-profile', number: '02', title: 'Market Profile', detail: 'TPO / Composite / Dynamic' },
+    { key: 'flow-pressure', number: '03', title: 'Cumulative Price Pressure', detail: 'OHLC flow / delta' },
+    { key: 'flow-direction', number: '04', title: 'Candle Direction Balance', detail: 'buyer vs seller attack' },
+    { key: 'liquidity-heatmap', number: '05', title: 'Liquidity Heatmap', detail: 'resting order depth' },
+    { key: 'recent-tape', number: '06', title: 'Trade Tape', detail: 'aggressive executions' },
+    { key: 'absorption-visualizer', number: '07', title: 'Absorption Visualizer', detail: 'traps / price refusal' },
+    { key: 'dom-liquidity', number: '08', title: 'DOM Liquidity Walls', detail: 'passive POI absorption' },
+    { key: 'iceberg-radar', number: '09', title: 'Iceberg Liquidity Radar', detail: 'hidden institutional flow' },
+    { key: 'liquidation-analytics', number: '10', title: 'Liquidation Heatmap', detail: 'exchange force orders / CVD' },
   ];
   const focusModule = (key: string) => document.getElementById(key)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   return <nav className="module-rail" aria-label="Terminal modules"><div className="module-rail-label">MODULES</div>{modules.map((module, index) => <button key={module.key} className={`module-item ${index < 3 ? 'primary' : ''}`} onClick={() => focusModule(module.key)} data-testid={`button-module-${module.key}`}><span className="module-number">{module.number}</span><span className="module-copy"><strong>{module.title}</strong><small>{module.detail}</small></span><i className="module-live">LIVE</i></button>)}</nav>;
@@ -1136,6 +1138,18 @@ function CandleCountdown({ interval, candleTime }: { interval: string; candleTim
   return <span className="candle-countdown" aria-label={`Current ${interval} candle closes in ${time}`}><small>BAR CLOSE</small><strong>{time}</strong></span>;
 }
 
+function CandleTimeReadout({ time }: { time: number | null }) {
+  if (time == null) return null;
+  const date = new Date(time);
+  const dateLabel = date.toLocaleDateString([], { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+  const timeLabel = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  return <span className="candle-hover-time" role="status" aria-label={`Hovered candle opens ${dateLabel} at ${timeLabel} local time`}>
+    <small>CANDLE OPEN</small>
+    <strong>{dateLabel}</strong>
+    <time dateTime={date.toISOString()}>{timeLabel}<span> LOCAL</span></time>
+  </span>;
+}
+
 function Heatmap({ bids, asks, price }: { bids: DepthLevel[]; asks: DepthLevel[]; price: number | null }) {
   const levels = [...asks.slice(0, 18).reverse(), ...bids.slice(0, 18)]; const maxQty = Math.max(1, ...levels.map((item) => item.qty)); const [hover, setHover] = useState<DepthLevel | null>(null);
   return <div className="heatmap-wrap">{hover && <div className="heatmap-hover"><strong>{hover.side === 'bid' ? 'Bid liquidity' : 'Ask liquidity'}</strong><span>{fmt(hover.price, 2)} · {compact(hover.qty)} contracts</span></div>}<div className="heatmap-grid">{levels.length ? levels.map((item, index) => <button key={`${item.side}-${item.price}-${index}`} className={`heat-row ${item.side}`} onMouseEnter={() => setHover(item)} onMouseLeave={() => setHover(null)} data-testid={`heatmap-level-${item.side}-${index}`}><span className="heat-price">{fmt(item.price, 2)}</span><span className="heat-track"><i style={{ width: `${Math.max(5, item.qty / maxQty * 100)}%` }} /></span><span className="heat-qty">{compact(item.qty)}</span></button>) : <div className="empty-state"><BookOpen size={20} /><span>Depth levels will appear when the stream connects.</span></div>}</div>{price && <div className="price-marker" style={{ top: `${(asks.length / Math.max(1, levels.length)) * 100}%` }}><span /> {fmt(price, 2)}</div>}<div className="heat-legend"><span><i className="ask-swatch" /> ask liquidity</span><span><i className="bid-swatch" /> bid liquidity</span><span><Tip>Bars show relative resting quantity across the visible order book. This is not executed volume.</Tip> hover a row for detail</span></div></div>;
@@ -1278,6 +1292,7 @@ function AppShell() {
                 <div className="chart-header-actions">
                   <span className="chart-inline-meta"><span className="legend-green" /> BULL <span className="legend-red" /> BEAR</span>
                   <span className="live-tag"><i /> LIVE</span>
+                  <CandleTimeReadout time={hoveredTime} />
                   <CandleCountdown interval={interval} candleTime={candles[candles.length - 1]?.time ?? null} />
                   <button className="chart-fullscreen-button" onClick={() => setChartFullscreen((value) => !value)} title={chartFullscreen ? 'Restore terminal layout' : 'Expand chart'} data-testid={chartFullscreen ? 'button-chart-restore' : 'button-chart-fullscreen'}>{chartFullscreen ? <Minimize2 size={13} /> : <Expand size={13} />}{chartFullscreen ? 'RESTORE' : 'FULLSCREEN'}</button>
                 </div>
@@ -1285,6 +1300,9 @@ function AppShell() {
               <div className="flow-module-subtitle">OHLC price action · volume profile / POC · DOM liquidity walls</div>
                    <CandleChart symbol={symbol} candles={candles} compactMode={compactMode} interval={interval} bids={bids} asks={asks} trades={trades} levelExecutions={levelExecutions} price={price} divergences={divergences} events={events} absorptionZones={indicatorVisibility.absorptionZones ? absorptionAnalysis.zones : []} icebergAlerts={indicatorVisibility.icebergOrders ? icebergAlerts : []} visibility={indicatorVisibility} hoveredTime={hoveredTime} onHover={setHoveredTime} onPan={panChart} onZoom={zoomChart} riskLevels={riskLevels} onRiskChange={setRiskLevels} visibleStart={effectiveStart} visibleEnd={effectiveEnd} scaleMode="linear" autoFit />
               <div className="chart-study-strip"><span><i className="study-line vwap-line" /> SESSION VWAP</span><span><i className="study-line wall-line" /> LIQUIDITY WALLS</span><span><i className="study-line poc-line" /> POC / 3D BUY-SELL PROFILE</span><span className="chart-study-note">Green = buy pressure; red = sell pressure</span></div>
+             </Panel>
+             <Panel id="market-profile" title="TPO / COMPOSITE / DYNAMIC PROFILE" hint="Time-at-price TPOs, combined session volume and configurable rolling profiles. Values are estimated from available candle OHLC ranges.">
+               <MarketProfilePanel candles={candles} symbol={symbol} />
              </Panel>
              <Panel id="flow-pressure" title="CUMULATIVE CANDLE / PRICE PRESSURE" hint="The running aggressive-volume balance. Green means buyers are dominant; red means sellers are dominant. Divergence lines compare price lows/highs to this flow series.">
                <div className="flow-module-head"><span className="instrument-label">{symbol} <small>· {interval}</small></span><span className="live-tag"><i /> LIVE</span></div>
