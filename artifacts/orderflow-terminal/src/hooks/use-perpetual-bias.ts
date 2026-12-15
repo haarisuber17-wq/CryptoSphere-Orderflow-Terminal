@@ -1,5 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+const BIAS_API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, '') ?? '';
+
+function getBiasApiUrl(path = ''): string {
+  if (import.meta.env.PROD && !BIAS_API_BASE_URL) {
+    throw new Error(
+      'VITE_API_BASE_URL must point to the deployed bias API in production',
+    );
+  }
+  return `${BIAS_API_BASE_URL}/api/bias${path}`;
+}
+
 export const BIAS_TIMEFRAMES = [
   '1m',
   '3m',
@@ -67,7 +79,7 @@ export function usePerpetualBias() {
     refreshInFlight.current = true;
     setIsRefreshing(true);
     try {
-      const response = await fetch('/api/bias', { cache: 'no-store' });
+      const response = await fetch(getBiasApiUrl(), { cache: 'no-store' });
       if (!response.ok) {
         throw new Error(`Bias snapshot request returned HTTP ${response.status}`);
       }
@@ -82,7 +94,16 @@ export function usePerpetualBias() {
   }, []);
 
   useEffect(() => {
-    const stream = new EventSource('/api/bias/stream');
+    let stream: EventSource;
+    try {
+      stream = new EventSource(getBiasApiUrl('/stream'));
+    } catch (error) {
+      console.error(
+        'Unable to connect to the multi-timeframe bias stream',
+        error,
+      );
+      return;
+    }
     const applySnapshot = (event: Event) => {
       const payload = parseRows((event as MessageEvent<string>).data);
       if (payload) setRows(payload);
