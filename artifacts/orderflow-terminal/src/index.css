@@ -4058,3 +4058,181 @@ body { background: #080b0d; color: #d7e0de; font-family: var(--app-font-sans); }
   .footprint-live-dot { animation: none; }
   .footprint-cell { transition: none; }
 }
+
+.bias-view {
+  overflow: hidden;
+  border: 1px solid #203033;
+  border-radius: 3px;
+  background: #0d1315;
+  color: #a9bfba;
+  font: 9px var(--app-font-mono);
+}
+.bias-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 6px 8px;
+  border-bottom: 1px solid #203033;
+  background: #0d1517;
+}
+.bias-control-main {
+  display: flex;
+  min-height: 25px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bias-filters {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.bias-filters button {
+  min-height: 23px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: #718582;
+  cursor: pointer;
+  font: 700 7px var(--app-font-mono);
+  letter-spacing: .05em;
+}
+.bias-filters button:hover {
+  border-color: #304443;
+  color: #bdcfca;
+}
+.bias-filters button.active {
+  border-color: rgba(103, 203, 225, .3);
+  background: rgba(103, 203, 225, .08);
+  color: #a8e8ec;
+}
+.bias-filters button.active.long { color: #55edaa; }
+.bias-filters button.active.short { color: #ff7889; }
+.bias-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+.bias-search {
+  display: flex;
+  width: min(230px, 48%);
+  min-width: 120px;
+  min-height: 25px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 7px;
+  border: 1px solid #263a3c;
+  border-radius: 2px;
+  color: #718582;
+}
+.bias-search:focus-within {
+  border-color: rgba(103, 203, 225, .55);
+  color: #9de3eb;
+}
+.bias-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #c1d1cc;
+  font: 8px var(--app-font-mono);
+}
+.bias-search input::placeholder { color: #647875; }
+.bias-refresh {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 25px;
+  height: 25px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid #263a3c;
+  border-radius: 2px;
+  background: #0d1517;
+  color: #718582;
+  cursor: pointer;
+}
+.bias-refresh:hover:not(:disabled) { border-color: rgba(103, 203, 225, .55); color: #9de3eb; }
+.bias-refresh:focus-visible { outline: 1px solid #9de3eb; outline-offset: 2px; }
+.bias-refresh:disabled { cursor: wait; opacity: .7; }
+.bias-refresh.is-refreshing svg { animation: bias-refresh-spin .8s linear infinite; }
+@keyframes bias-refresh-spin { to { transform: rotate(360deg); } }
+.bias-timeframe-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.bias-timeframe-filters button {
+  min-height: 21px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: #718582;
+  cursor: pointer;
+  font: 700 7px var(--app-font-mono);
+}
+.bias-timeframe-filters button:hover {
+  border-color: #304443;
+  color: #bdcfca;
+}
+.bias-timeframe-filters button.active {
+  border-color: rgba(103, 203, 225, .3);
+  background: rgba(103, 203, 225, .08);
+  color: #a8e8ec;
+}
+.bias-table {
+  overflow: hidden;
+}
+.bias-row {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px 108px;
+  align-items: center;
+  height: 28px;
+  padding: 0 11px;
+  border-bottom: 1px solid rgba(32, 48, 51, .58);
+  background: #0d1315;
+}
+.bias-heading {
+  position: relative;
+  height: 31px;
+  border-bottom-color: #203033;
+  background: #0d1517;
+  color: #708582;
+  font-size: 8px;
+  letter-spacing: .1em;
+}
+.bias-viewport {
+  overflow-y: auto;
+  scrollbar-color: #304443 #0b1113;
+  scrollbar-width: thin;
+}
+.bias-rows {
+  position: relative;
+}
+.bias-row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bias-row > span:last-child {
+  text-align: right;
+}
+.bias-direction {
+  font-weight: 600;
+}
+.bias-direction.bullish { color: #55edaa; }
+.bias-direction.bearish { color: #ff7889; }
+.bias-direction.neutral { color: #788b8b; }
+@media (max-width: 440px) {
+  .bias-control-main { flex-wrap: wrap; }
+  .bias-actions { width: 100%; }
+  .bias-search { flex: 1; width: auto; }
+}

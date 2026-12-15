@@ -9,6 +9,7 @@ import { IcebergRadar } from '@/components/iceberg-radar';
 import LiquidationAnalytics from '@/components/liquidation-analytics';
 import MarketProfilePanel from '@/components/market-profile-panel';
 import MarketRegimeDetector from '@/components/market-regime-detector';
+import MultiTimeframeBias from '@/components/multi-timeframe-bias';
 import MoveRadar from '@/components/move-radar';
 import OpenInterestScreener from '@/components/open-interest-screener';
 import SpoofingDetectionPanel from '@/components/spoofing-detection-panel';
@@ -1342,6 +1343,7 @@ function AppShell() {
              <MemoVolumeScreener symbols={symbols} selected={symbol} onSelect={selectSymbol} />
              <MemoOpenInterestScreener symbols={symbols} contractType={contractType} selected={symbol} onSelect={selectSymbol} />
              <MemoMoveRadar symbols={symbols} contractType={contractType} selected={symbol} onSelect={selectSymbol} />
+             <MultiTimeframeBias />
              <IndicatorControlPanel visibility={indicatorVisibility} onChange={toggleIndicator} />
             <ChartNavigation candles={candles} visibleCount={visibleCount} onVisibleCount={(value) => { setVisibleCount(value); setWindowEnd(0); }} windowEnd={effectiveEnd} onWindowEnd={setWindowEnd} />
             <Panel id="price-action" title="Coin Price Chart (e.g., BTC/USDT Perpetual)" hint="Live OHLC price action with volume profile, point of control and visible orderbook liquidity walls.">

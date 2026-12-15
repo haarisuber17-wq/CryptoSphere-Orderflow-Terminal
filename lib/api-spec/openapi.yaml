@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: bias
+    description: Multi-timeframe perpetual market bias
 paths:
   /healthz:
     get:
@@ -24,6 +26,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /bias:
+    get:
+      operationId: getPerpetualBias
+      tags: [bias]
+      summary: Get current perpetual bias rows
+      description: Returns only symbol, timeframe, and directional bias for active perpetual markets.
+      x-event-stream:
+        path: /bias/stream
+        method: GET
+        transport: server-sent-events
+        events:
+          snapshot: BiasRow[]
+          update: BiasRow[]
+          remove:
+            symbol: string
+            contractType: usdt-m | coin-m
+      responses:
+        "200":
+          description: Current bias rows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/BiasRow"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +60,20 @@ components:
           type: string
       required:
         - status
+    BiasDirection:
+      type: string
+      enum: [BULLISH, BEARISH, NEUTRAL]
+    BiasTimeframe:
+      type: string
+      enum: [1m, 3m, 5m, 15m, 1H, 4H, 1D, 1W, 1M]
+    BiasRow:
+      type: object
+      properties:
+        symbol:
+          type: string
+        timeframe:
+          $ref: "#/components/schemas/BiasTimeframe"
+        direction:
+          $ref: "#/components/schemas/BiasDirection"
+      required: [symbol, timeframe, direction]
 
