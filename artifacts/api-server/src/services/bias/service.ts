@@ -1,6 +1,7 @@
 import { logger } from "../../lib/logger";
 import { BIAS_ENGINE_CONFIG } from "./config";
 import {
+  candleFreshnessLimit,
   evaluateBiasMarket,
   createBiasState,
   type BiasAnalysisCache,
@@ -176,14 +177,17 @@ export class BiasEngineService {
       const staleTimeframes = BIAS_TIMEFRAMES.filter((timeframe) => {
         const lastCandleAt = market.snapshot.feed.lastCandleAt[timeframe];
         const source = market.snapshot.feed.candleSource[timeframe];
-        const staleAfterMs =
-          source?.endsWith("REST") === true
-            ? BIAS_ENGINE_CONFIG.restStaleAfterMs
-            : BIAS_ENGINE_CONFIG.staleAfterMs;
         return (
           source == null ||
           lastCandleAt == null ||
-          now - lastCandleAt > staleAfterMs
+          now -
+            lastCandleAt >
+            candleFreshnessLimit(
+              market.snapshot,
+              timeframe,
+              now,
+              BIAS_ENGINE_CONFIG,
+            )
         );
       });
       const stateNeedsNeutralization = (

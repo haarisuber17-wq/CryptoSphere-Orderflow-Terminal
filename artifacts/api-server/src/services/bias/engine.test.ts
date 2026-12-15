@@ -12,6 +12,7 @@ import {
   aggregateCandles,
   candleBucketStart,
   emptyCandleStore,
+  nextCandleStart,
   updateDerivedTimeframes,
 } from "./timeframes";
 import type {
@@ -627,6 +628,97 @@ test("stale websocket messages neutralize otherwise fresh candle snapshots", () 
 
   assert.equal(rows.length, BIAS_TIMEFRAMES.length);
   assert.ok(rows.every((item) => item.row.direction === "NEUTRAL"));
+});
+
+test("higher-timeframe bias survives sparse candle updates but not stale source data", () => {
+  const now = 1_000_000_000;
+  const fixedIntervals = {
+    "1H": 60 * 60_000,
+    "4H": 4 * 60 * 60_000,
+    "1D": 24 * 60 * 60_000,
+    "1W": 7 * 24 * 60 * 60_000,
+  } as const;
+  const testedTimeframes = ["1H", "4H", "1D", "1W", "1M"] as const;
+  const candles = emptyCandleStore();
+  for (const timeframe of testedTimeframes) {
+    candles[timeframe] = Array.from({ length: 16 }, (_, index) => {
+      const time =
+        timeframe === "1M"
+          ? Date.UTC(
+              new Date(now).getUTCFullYear(),
+              new Date(now).getUTCMonth() - (16 - index),
+              1,
+            )
+          : now - (16 - index) * fixedIntervals[timeframe];
+      return {
+        ...makeCandle(time, 100 + index),
+        closeTime: nextCandleStart(time, timeframe) - 1,
+      };
+    });
+  }
+  const lastCandleAt = Object.fromEntries(
+    BIAS_TIMEFRAMES.map((timeframe) => [timeframe, now]),
+  ) as Record<BiasTimeframe, number | null>;
+  for (const timeframe of testedTimeframes) {
+    lastCandleAt[timeframe] = now - BIAS_ENGINE_CONFIG.staleAfterMs - 1;
+  }
+  const market = {
+    symbol: "WEEKLYUSDT",
+    contractType: "usdt-m" as const,
+    candles,
+    flow: neutralFlow,
+    feed: {
+      connected: true,
+      lastMessageAt: now,
+      lastCandleAt,
+      candleSource: candleSources(),
+    },
+  };
+  const state = createBiasState();
+  for (const timeframe of testedTimeframes) {
+    state[timeframe] = {
+      direction: "BULLISH",
+      candidate: "BULLISH",
+      candidateBars: 0,
+      lastEvaluatedCandleTime: candles[timeframe].at(-1)?.time ?? null,
+      invalidation: { direction: "BULLISH", price: 90 },
+    };
+  }
+  const config = {
+    ...BIAS_ENGINE_CONFIG,
+    minimumHistoryBars: Object.fromEntries(
+      BIAS_TIMEFRAMES.map((timeframe) => [timeframe, 8]),
+    ) as Record<BiasTimeframe, number>,
+  };
+
+  const current = evaluateBiasMarket(market, state, now, config);
+  for (const timeframe of testedTimeframes) {
+    assert.equal(
+      current.find((item) => item.row.timeframe === timeframe)?.row.direction,
+      "BULLISH",
+      `${timeframe} bias should survive a brief candle-update pause`,
+    );
+  }
+
+  const staleMarket = {
+    ...market,
+    feed: {
+      ...market.feed,
+      lastCandleAt: {
+        ...market.feed.lastCandleAt,
+        "1W": now - 15 * 24 * 60 * 60_000,
+      },
+    },
+  };
+  const staleState = createBiasState();
+  staleState["1W"] = { ...state["1W"] };
+  const stale = evaluateBiasMarket(
+    staleMarket,
+    staleState,
+    now,
+    config,
+  ).find((item) => item.row.timeframe === "1W");
+  assert.equal(stale?.row.direction, "NEUTRAL");
 });
 
 test("REST candle freshness uses its fallback window without masking stale data", () => {

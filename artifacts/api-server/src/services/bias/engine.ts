@@ -6,6 +6,7 @@ import {
   TIMEFRAME_ORDER,
 } from "./config";
 import { analyzeBiasFeatures, type RawBiasAnalysis } from "./features";
+import { candleBucketStart, nextCandleStart } from "./timeframes";
 import type {
   BiasDirection,
   BiasEngineConfig,
@@ -33,13 +34,33 @@ function freshnessLimit(
     : config.staleAfterMs;
 }
 
+export function candleFreshnessLimit(
+  market: BiasMarketSnapshot,
+  timeframe: BiasTimeframe,
+  now: number,
+  config: BiasEngineConfig,
+): number {
+  const bucketStart = candleBucketStart(now, timeframe);
+  const timeframeDuration = nextCandleStart(bucketStart, timeframe) - bucketStart;
+  return Math.max(
+    freshnessLimit(market, timeframe, config),
+    timeframeDuration * 2,
+  );
+}
+
 function isTimeframeFeedFresh(
   market: BiasMarketSnapshot,
   timeframe: BiasTimeframe,
   now: number,
   config: BiasEngineConfig,
 ): boolean {
-  const freshnessMs = freshnessLimit(market, timeframe, config);
+  const feedFreshnessMs = freshnessLimit(market, timeframe, config);
+  const candleFreshnessMs = candleFreshnessLimit(
+    market,
+    timeframe,
+    now,
+    config,
+  );
   const lastCandleAt = market.feed.lastCandleAt[timeframe];
   const lastMessageAt = market.feed.lastMessageAt;
   return (
@@ -47,10 +68,10 @@ function isTimeframeFeedFresh(
     market.feed.candleSource[timeframe] != null &&
     lastCandleAt != null &&
     Number.isFinite(lastCandleAt) &&
-    now - lastCandleAt <= freshnessMs &&
+    now - lastCandleAt <= candleFreshnessMs &&
     lastMessageAt != null &&
     Number.isFinite(lastMessageAt) &&
-    now - lastMessageAt <= freshnessMs
+    now - lastMessageAt <= feedFreshnessMs
   );
 }
 
@@ -310,7 +331,12 @@ export function evaluateBiasMarket(
 
   for (const timeframe of TIMEFRAME_ORDER) {
     const lastCandleAt = market.feed.lastCandleAt[timeframe];
-    const sourceStaleAfterMs = freshnessLimit(market, timeframe, config);
+    const sourceStaleAfterMs = candleFreshnessLimit(
+      market,
+      timeframe,
+      now,
+      config,
+    );
     const unavailable = !isTimeframeFeedFresh(
       market,
       timeframe,
