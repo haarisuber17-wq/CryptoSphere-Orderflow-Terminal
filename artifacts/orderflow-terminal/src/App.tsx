@@ -997,18 +997,29 @@ function CandleChart({ symbol, candles, compactMode, interval, bids, asks, trade
      if (heaviest) anchoredWallsRef.current[side] = { price: heaviest.price, initialQty: heaviest.qty };
    });
     const walls = visibility.liquidityWalls ? (['bid', 'ask'] as const).map((side) => {
-     const anchor = anchoredWallsRef.current[side];
-     if (!anchor) return undefined;
+     let activeAnchor = anchoredWallsRef.current[side];
+     if (!activeAnchor) return undefined;
      const levels = side === 'bid' ? bids : asks;
-     const poiLevels = levels.filter((level) =>
+     let poiLevels = levels.filter((level) =>
        Number.isFinite(level.price) &&
        Number.isFinite(level.qty) &&
        level.qty > 0 &&
-       Math.abs(level.price - anchor.price) <= poiPriceBand
+       Math.abs(level.price - activeAnchor.price) <= poiPriceBand
      );
+     if (!poiLevels.length && levels.length) {
+       const heaviest = levels.reduce<DepthLevel | undefined>(
+         (best, level) => !best || level.qty > best.qty ? level : best,
+         undefined,
+       );
+       if (heaviest) {
+         activeAnchor = { price: heaviest.price, initialQty: heaviest.qty };
+         anchoredWallsRef.current[side] = activeAnchor;
+         poiLevels = levels.filter((level) => Math.abs(level.price - activeAnchor.price) <= poiPriceBand);
+       }
+     }
      const qty = poiLevels.reduce((total, level) => total + level.qty, 0);
      const visibleNotional = poiLevels.reduce((total, level) => total + level.price * level.qty, 0);
-     return { price: anchor.price, qty, visibleNotional, side, initialQty: anchor.initialQty, visible: poiLevels.length > 0 };
+     return { price: activeAnchor.price, qty, visibleNotional, side, initialQty: activeAnchor.initialQty, visible: poiLevels.length > 0 };
     }).filter((wall): wall is { price: number; qty: number; visibleNotional: number; side: DepthLevel['side']; initialQty: number; visible: boolean } => Boolean(wall)) : [];
   const barMs = visible.length > 1 ? Math.max(1, visible[1].time - visible[0].time) : 60_000;
   const liveCandle = candles[candles.length - 1];
