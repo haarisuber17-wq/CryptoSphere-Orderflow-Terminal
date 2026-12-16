@@ -1000,11 +1000,12 @@ function CandleChart({ symbol, candles, compactMode, interval, bids, asks, trade
      let activeAnchor = anchoredWallsRef.current[side];
      if (!activeAnchor) return undefined;
      const levels = side === 'bid' ? bids : asks;
+     const anchorPrice = activeAnchor.price;
      let poiLevels = levels.filter((level) =>
        Number.isFinite(level.price) &&
        Number.isFinite(level.qty) &&
        level.qty > 0 &&
-       Math.abs(level.price - activeAnchor.price) <= poiPriceBand
+       Math.abs(level.price - anchorPrice) <= poiPriceBand
      );
      if (!poiLevels.length && levels.length) {
        const heaviest = levels.reduce<DepthLevel | undefined>(
@@ -1014,7 +1015,7 @@ function CandleChart({ symbol, candles, compactMode, interval, bids, asks, trade
        if (heaviest) {
          activeAnchor = { price: heaviest.price, initialQty: heaviest.qty };
          anchoredWallsRef.current[side] = activeAnchor;
-         poiLevels = levels.filter((level) => Math.abs(level.price - activeAnchor.price) <= poiPriceBand);
+         poiLevels = levels.filter((level) => Math.abs(level.price - heaviest.price) <= poiPriceBand);
        }
      }
      const qty = poiLevels.reduce((total, level) => total + level.qty, 0);
