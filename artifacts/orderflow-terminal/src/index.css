@@ -1648,7 +1648,7 @@ body { background: #080b0d; color: #d7e0de; font-family: var(--app-font-sans); }
 .chart-drawing-toolbar {
   position: absolute;
   z-index: 4;
-  top: 5px;
+  bottom: 5px;
   left: 7px;
   display: flex;
   flex-direction: column;
@@ -1683,7 +1683,7 @@ body { background: #080b0d; color: #d7e0de; font-family: var(--app-font-sans); }
 .chart-drawing-settings {
   position: absolute;
   z-index: 5;
-  top: 0;
+  bottom: 0;
   left: calc(100% + 7px);
   width: 270px;
   max-height: min(460px, calc(100% - 8px));
@@ -2373,6 +2373,18 @@ body { background: #080b0d; color: #d7e0de; font-family: var(--app-font-sans); }
   stroke-width: 1.2;
   filter: drop-shadow(0 7px 14px rgba(0, 0, 0, .72));
 }
+.poi-limit-leader {
+  display: none;
+  fill: none;
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+  opacity: .9;
+}
+.poi-limit-amount.buy .poi-limit-leader,
+.poi-limit-amount.buy .poi-limit-node { stroke: #00e676; fill: #00e676; }
+.poi-limit-amount.sell .poi-limit-leader,
+.poi-limit-amount.sell .poi-limit-node { stroke: #ff3b69; fill: #ff3b69; }
+.poi-limit-node { display: none; stroke-width: 1; }
 .poi-limit-amount.buy .poi-limit-pill {
   fill: rgba(8, 32, 21, .98);
   stroke: rgba(0, 230, 118, .95);

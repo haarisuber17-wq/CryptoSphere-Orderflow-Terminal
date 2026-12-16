@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Route, Router as WouterRouter, Switch } from 'wouter';
 import { Activity, ArrowDownUp, BarChart3, BellRing, BookOpen, ChevronDown, CircleHelp, Crosshair, Expand, Flame, Grid2X2, LayoutPanelLeft, Minimize2, Pause, Play, RotateCcw, Search, ShieldCheck, SlidersHorizontal, Star, Sun, Target, TrendingDown, TrendingUp, X } from 'lucide-react';
 import AbsorptionVisualizer from '@/components/absorption-visualizer';
@@ -834,9 +834,66 @@ function SwingLiquidityOverlay({ zones, min, max, pad, height, width, y }: { zon
 }
 
 function PoiLimitAmount({ side, target, y, chartWidth, rightPad, visible }: { side: 'bid' | 'ask'; target: number; y: number; chartWidth: number; rightPad: number; visible: boolean }) {
+  const groupRef = useRef<SVGGElement>(null);
   const [displayAmount, setDisplayAmount] = useState(target);
   const [motion, setMotion] = useState<'none' | 'add' | 'pull'>('none');
   const previousAmountRef = useRef(target);
+  const pillWidth = 178;
+  const pillHeight = 42;
+  const pillX = chartWidth - rightPad - pillWidth - 4;
+
+  useLayoutEffect(() => {
+    const group = groupRef.current;
+    const svg = group?.ownerSVGElement;
+    if (!group || !svg) return;
+    const chartHeight = svg.viewBox.baseVal.height;
+    const markers = Array.from(svg.querySelectorAll<SVGGElement>('.poi-limit-amount'))
+      .map((marker) => ({
+        element: marker,
+        levelY: Number(marker.dataset.levelY),
+        x: Number(marker.dataset.x),
+        displayY: Number(marker.dataset.levelY),
+      }))
+      .filter((marker) => Number.isFinite(marker.levelY))
+      .sort((a, b) => a.levelY - b.levelY);
+    const minY = 64 + pillHeight / 2;
+    const maxY = chartHeight - 36 - pillHeight / 2;
+    const minGap = pillHeight + 8;
+
+    for (let index = 1; index < markers.length; index += 1) {
+      const previous = markers[index - 1];
+      const current = markers[index];
+      if (current.displayY - previous.displayY < minGap) {
+        current.displayY = previous.displayY + minGap;
+      }
+    }
+    if (markers.length && markers[markers.length - 1].displayY > maxY) {
+      const shift = maxY - markers[markers.length - 1].displayY;
+      markers.forEach((marker) => { marker.displayY += shift; });
+    }
+    if (markers.length && markers[0].displayY < minY) {
+      const shift = minY - markers[0].displayY;
+      markers.forEach((marker) => { marker.displayY += shift; });
+    }
+
+    markers.forEach((marker) => {
+      marker.element.setAttribute(
+        'transform',
+        `translate(${marker.x} ${marker.displayY - pillHeight / 2})`,
+      );
+      const leader = marker.element.querySelector<SVGPathElement>('.poi-limit-leader');
+      const node = marker.element.querySelector<SVGCircleElement>('.poi-limit-node');
+      const localLevelY = marker.levelY - marker.displayY + pillHeight / 2;
+      const isOffset = Math.abs(marker.levelY - marker.displayY) > 2;
+      leader?.setAttribute('d', `M ${pillWidth} ${pillHeight / 2} H ${pillWidth + 5} V ${localLevelY}`);
+      if (leader) leader.style.display = isOffset ? '' : 'none';
+      if (node) {
+        node.setAttribute('cx', String(pillWidth + 5));
+        node.setAttribute('cy', String(localLevelY));
+        node.style.display = isOffset ? '' : 'none';
+      }
+    });
+  }, [chartWidth, pillHeight, pillWidth, rightPad, y]);
 
   useEffect(() => {
     const previous = previousAmountRef.current;
@@ -870,15 +927,17 @@ function PoiLimitAmount({ side, target, y, chartWidth, rightPad, visible }: { si
       : `$${Math.round(value)}`;
   const heavy = target >= 1_000_000;
   const isBuy = side === 'bid';
-  const pillWidth = 178;
-  const pillHeight = 42;
-  const pillX = chartWidth - rightPad - pillWidth - 4;
 
   return <g
+    ref={groupRef}
     className={`poi-limit-amount ${isBuy ? 'buy' : 'sell'} ${heavy ? 'heavy' : ''} ${motion !== 'none' ? `is-${motion}` : ''}`}
     transform={`translate(${pillX} ${y - pillHeight / 2})`}
+    data-level-y={y}
+    data-x={pillX}
     pointerEvents="none"
   >
+    <path className="poi-limit-leader" />
+    <circle className="poi-limit-node" r="2.5" />
     <rect className="poi-limit-pill" width={pillWidth} height={pillHeight} rx="7" />
     <line className="poi-limit-accent" x1="0" y1="5" x2="0" y2="37" />
     <text x="12" y="13" className="poi-limit-label">{isBuy ? '▲ BUY LIMIT' : '▼ SELL LIMIT'}</text>
