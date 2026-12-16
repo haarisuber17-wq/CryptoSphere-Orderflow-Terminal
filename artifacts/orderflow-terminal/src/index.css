@@ -2340,6 +2340,106 @@ body { background: #080b0d; color: #d7e0de; font-family: var(--app-font-sans); }
   .chart-wall-group.is-contacted .wall-field { animation: none !important; }
 }
 
+.poi-limit-toggle {
+  height: 27px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: 2px;
+  padding: 0 8px;
+  border: 1px solid #303a40;
+  border-radius: 5px;
+  background: #11161b;
+  color: #7f8d91;
+  cursor: pointer;
+  font: 700 8px var(--app-font-mono);
+  letter-spacing: .06em;
+}
+.poi-limit-toggle span {
+  color: #68777b;
+  font-size: 8px;
+}
+.poi-limit-toggle.active {
+  border-color: #3f5a55;
+  color: #dbe7e4;
+  background: #17231f;
+}
+.poi-limit-toggle.active span {
+  color: var(--green);
+}
+.poi-limit-pill {
+  fill: rgba(10, 15, 19, .98);
+  stroke: #465258;
+  stroke-width: 1.2;
+  filter: drop-shadow(0 7px 14px rgba(0, 0, 0, .72));
+}
+.poi-limit-amount.buy .poi-limit-pill {
+  fill: rgba(8, 32, 21, .98);
+  stroke: rgba(0, 230, 118, .95);
+  stroke-width: 1.5;
+}
+.poi-limit-amount.sell .poi-limit-pill {
+  fill: rgba(36, 12, 18, .98);
+  stroke: rgba(255, 59, 105, .95);
+  stroke-width: 1.5;
+}
+.poi-limit-accent {
+  stroke: var(--green);
+  stroke-width: 4;
+}
+.poi-limit-amount.sell .poi-limit-accent {
+  stroke: #ff3b69;
+}
+.poi-limit-label {
+  fill: var(--green);
+  font: 800 8px var(--app-font-mono);
+  letter-spacing: .09em;
+}
+.poi-limit-amount.sell .poi-limit-label {
+  fill: #ff3b69;
+}
+.poi-limit-value {
+  fill: #f5faf8;
+  font: 900 16px var(--app-font-mono);
+  letter-spacing: -.04em;
+}
+.poi-limit-usdt {
+  fill: #8ba09a;
+  font: 700 8px var(--app-font-mono);
+  letter-spacing: .06em;
+}
+.poi-limit-amount.heavy {
+  animation: poi-limit-heavy-pulse 1.8s ease-in-out infinite;
+}
+.poi-limit-amount.is-add {
+  animation: poi-limit-added .7s ease-out;
+}
+.poi-limit-amount.is-pull {
+  animation: poi-limit-pulled .7s ease-out;
+}
+@keyframes poi-limit-heavy-pulse {
+  0%, 100% { filter: drop-shadow(0 0 2px rgba(255, 255, 255, .08)); }
+  50% { filter: drop-shadow(0 0 8px currentColor); }
+}
+@keyframes poi-limit-added {
+  0% { opacity: .45; filter: brightness(.7) drop-shadow(0 0 0 transparent); }
+  45% { opacity: 1; filter: brightness(1.35) drop-shadow(0 0 10px currentColor); }
+  100% { opacity: 1; filter: brightness(1) drop-shadow(0 0 0 transparent); }
+}
+@keyframes poi-limit-pulled {
+  0%, 100% { opacity: 1; }
+  35% { opacity: .42; }
+  65% { opacity: .76; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .poi-limit-amount,
+  .poi-limit-amount.heavy,
+  .poi-limit-amount.is-add,
+  .poi-limit-amount.is-pull {
+    animation: none !important;
+  }
+}
+
 /* Live regime gate: a high-signal safety surface that never disguises
    missing public inputs as a trading permission. */
 .regime-detector {
