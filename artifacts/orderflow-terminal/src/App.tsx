@@ -835,9 +835,16 @@ function SwingLiquidityOverlay({ zones, min, max, pad, height, width, y }: { zon
 
 function PoiLimitAmount({ side, target, y, chartWidth, rightPad, visible }: { side: 'bid' | 'ask'; target: number; y: number; chartWidth: number; rightPad: number; visible: boolean }) {
   const groupRef = useRef<SVGGElement>(null);
+  const targetRef = useRef(target);
+  targetRef.current = target;
+  const [smoothedTarget, setSmoothedTarget] = useState(target);
   const [displayAmount, setDisplayAmount] = useState(target);
+  const displayAmountRef = useRef(target);
+  displayAmountRef.current = displayAmount;
   const [motion, setMotion] = useState<'none' | 'add' | 'pull'>('none');
   const previousAmountRef = useRef(target);
+  const lastMotionAtRef = useRef(0);
+  const motionTimeoutRef = useRef<number | null>(null);
   const pillWidth = 178;
   const pillHeight = 42;
   const pillX = chartWidth - rightPad - pillWidth - 4;
@@ -896,27 +903,49 @@ function PoiLimitAmount({ side, target, y, chartWidth, rightPad, visible }: { si
   }, [chartWidth, pillHeight, pillWidth, rightPad, y]);
 
   useEffect(() => {
-    const previous = previousAmountRef.current;
-    const difference = target - previous;
-    previousAmountRef.current = target;
-    setMotion(difference > 0 ? 'add' : difference < 0 ? 'pull' : 'none');
-    const timeout = window.setTimeout(() => setMotion('none'), 700);
+    const samples: Array<{ time: number; value: number }> = [
+      { time: Date.now(), value: targetRef.current },
+    ];
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      samples.push({ time: now, value: targetRef.current });
+      while (samples.length > 1 && samples[0].time < now - 2_000) samples.shift();
+      const average = samples.reduce((sum, sample) => sum + sample.value, 0) / samples.length;
+      setSmoothedTarget(average);
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, []);
 
-    const start = displayAmount;
+  useEffect(() => {
+    const start = displayAmountRef.current;
     const startedAt = performance.now();
     let frame = 0;
     const animate = (now: number) => {
-      const progress = Math.min(1, (now - startedAt) / 250);
+      const progress = Math.min(1, (now - startedAt) / 450);
       const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplayAmount(start + (target - start) * eased);
+      setDisplayAmount(start + (smoothedTarget - start) * eased);
       if (progress < 1) frame = requestAnimationFrame(animate);
     };
     frame = requestAnimationFrame(animate);
-    return () => {
-      window.clearTimeout(timeout);
-      cancelAnimationFrame(frame);
-    };
-  }, [target]);
+    return () => cancelAnimationFrame(frame);
+  }, [smoothedTarget]);
+
+  useEffect(() => {
+    const previous = previousAmountRef.current;
+    const difference = smoothedTarget - previous;
+    previousAmountRef.current = smoothedTarget;
+    const threshold = Math.max(100_000, Math.abs(previous) * 0.15);
+    if (Math.abs(difference) < threshold || Date.now() - lastMotionAtRef.current < 1_500) return;
+
+    lastMotionAtRef.current = Date.now();
+    setMotion(difference > 0 ? 'add' : 'pull');
+    if (motionTimeoutRef.current != null) window.clearTimeout(motionTimeoutRef.current);
+    motionTimeoutRef.current = window.setTimeout(() => setMotion('none'), 650);
+  }, [smoothedTarget]);
+
+  useEffect(() => () => {
+    if (motionTimeoutRef.current != null) window.clearTimeout(motionTimeoutRef.current);
+  }, []);
 
   const formatUsd = (value: number) => value >= 1e6
     ? value >= 1e9
@@ -925,7 +954,7 @@ function PoiLimitAmount({ side, target, y, chartWidth, rightPad, visible }: { si
     : value >= 1e3
       ? `$${(value / 1e3).toFixed(0)}K`
       : `$${Math.round(value)}`;
-  const heavy = target >= 1_000_000;
+  const heavy = smoothedTarget >= 1_000_000;
   const isBuy = side === 'bid';
 
   return <g
@@ -940,7 +969,7 @@ function PoiLimitAmount({ side, target, y, chartWidth, rightPad, visible }: { si
     <circle className="poi-limit-node" r="2.5" />
     <rect className="poi-limit-pill" width={pillWidth} height={pillHeight} rx="7" />
     <line className="poi-limit-accent" x1="0" y1="5" x2="0" y2="37" />
-    <text x="12" y="13" className="poi-limit-label">{isBuy ? '▲ BUY LIMIT' : '▼ SELL LIMIT'}</text>
+    <text x="12" y="13" className="poi-limit-label">{isBuy ? '▲ BUY LIMIT · 2S AVG' : '▼ SELL LIMIT · 2S AVG'}</text>
     <text x="12" y="34" className="poi-limit-value">{visible ? formatUsd(displayAmount) : '$0'}</text>
     <text x="166" y="34" className="poi-limit-usdt" textAnchor="end">USDT</text>
   </g>;
