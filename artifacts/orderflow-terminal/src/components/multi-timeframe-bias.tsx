@@ -15,7 +15,7 @@ type BiasFilter = (typeof FILTERS)[number];
 type TimeframeFilter = BiasTimeframe | "ALL";
 
 export default function MultiTimeframeBias() {
-  const { rows, refresh, isRefreshing } = usePerpetualBias();
+  const { rows, refresh, isRefreshing, error } = usePerpetualBias();
   const [filter, setFilter] = useState<BiasFilter>("ALL");
   const [timeframeFilter, setTimeframeFilter] = useState<TimeframeFilter>("ALL");
   const [query, setQuery] = useState("");
@@ -124,6 +124,11 @@ export default function MultiTimeframeBias() {
           ))}
         </div>
       </div>
+      {error && (
+        <div className="bias-error" role="alert">
+          {error}
+        </div>
+      )}
       <div
         className="bias-table"
         role="table"
@@ -143,8 +148,17 @@ export default function MultiTimeframeBias() {
         >
           <div
             className="bias-rows"
-            style={{ height: filteredRows.length * ROW_HEIGHT }}
+            style={{
+              height: Math.max(ROW_HEIGHT, filteredRows.length * ROW_HEIGHT),
+            }}
           >
+            {filteredRows.length === 0 && (
+              <div className="bias-empty" role="status">
+                {rows.length === 0
+                  ? "Waiting for bias data…"
+                  : "No markets match the selected filters."}
+              </div>
+            )}
             {windowed.rows.map((row, index) => (
               <div
                 className="bias-row"

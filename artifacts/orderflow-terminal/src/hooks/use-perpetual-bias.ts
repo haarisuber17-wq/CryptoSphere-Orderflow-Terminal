@@ -6,7 +6,7 @@ const BIAS_API_BASE_URL =
 function getBiasApiUrl(path = ''): string {
   if (import.meta.env.PROD && !BIAS_API_BASE_URL) {
     throw new Error(
-      'VITE_API_BASE_URL must point to the deployed bias API in production',
+      'Bias API is not configured. Set VITE_API_BASE_URL in Vercel to the deployed API HTTPS origin, then redeploy.',
     );
   }
   return `${BIAS_API_BASE_URL}/api/bias${path}`;
@@ -71,6 +71,7 @@ function neutralize(rows: readonly BiasRow[]): BiasRow[] {
 
 export function usePerpetualBias() {
   const [rows, setRows] = useState<BiasRow[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const refreshInFlight = useRef(false);
 
@@ -84,9 +85,17 @@ export function usePerpetualBias() {
         throw new Error(`Bias snapshot request returned HTTP ${response.status}`);
       }
       const payload = parseRows(await response.text());
-      if (payload) setRows(payload);
+      if (payload) {
+        setRows(payload);
+        setError(null);
+      } else {
+        setError('Bias API returned invalid data. Check the API deployment.');
+      }
     } catch (error) {
       console.error('Unable to refresh the multi-timeframe bias snapshot', error);
+      setError(
+        error instanceof Error ? error.message : 'Unable to reach the bias API.',
+      );
     } finally {
       refreshInFlight.current = false;
       setIsRefreshing(false);
@@ -102,15 +111,26 @@ export function usePerpetualBias() {
         'Unable to connect to the multi-timeframe bias stream',
         error,
       );
+      setError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to connect to the bias API.',
+      );
       return;
     }
     const applySnapshot = (event: Event) => {
       const payload = parseRows((event as MessageEvent<string>).data);
-      if (payload) setRows(payload);
+      if (payload) {
+        setRows(payload);
+        setError(null);
+      } else {
+        setError('Bias API returned invalid stream data.');
+      }
     };
     const applyUpdate = (event: Event) => {
       const payload = parseRows((event as MessageEvent<string>).data);
       if (!payload) return;
+      setError(null);
       setRows((current) => {
         const byKey = new Map(
           current.map((row) => [`${row.symbol}:${row.timeframe}`, row]),
@@ -155,6 +175,9 @@ export function usePerpetualBias() {
     stream.addEventListener('update', applyUpdate);
     stream.addEventListener('remove', removeMarket);
     stream.onerror = () => {
+      setError(
+        (current) => current ?? 'Bias live stream disconnected; reconnecting.',
+      );
       setRows((current) =>
         current.every((row) => row.direction === 'NEUTRAL')
           ? current
@@ -166,5 +189,5 @@ export function usePerpetualBias() {
     };
   }, []);
 
-  return { rows, refresh, isRefreshing };
+  return { rows, refresh, isRefreshing, error };
 }

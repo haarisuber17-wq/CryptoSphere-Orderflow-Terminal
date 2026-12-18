@@ -4448,6 +4448,13 @@ body { background: #080b0d; color: #d7e0de; font-family: var(--app-font-sans); }
 .bias-table {
   overflow: hidden;
 }
+.bias-error {
+  padding: 8px 11px;
+  border-bottom: 1px solid #493638;
+  background: #211719;
+  color: #ff9a9a;
+  line-height: 1.5;
+}
 .bias-row {
   position: absolute;
   inset: 0 0 auto;
@@ -4475,6 +4482,13 @@ body { background: #080b0d; color: #d7e0de; font-family: var(--app-font-sans); }
 }
 .bias-rows {
   position: relative;
+}
+.bias-empty {
+  display: flex;
+  height: 28px;
+  align-items: center;
+  padding: 0 11px;
+  color: #718582;
 }
 .bias-row > span {
   overflow: hidden;
