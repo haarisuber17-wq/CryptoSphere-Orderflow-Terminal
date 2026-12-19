@@ -1,0 +1,322 @@
+.outer-poi-overlay-svg {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  font-family: var(--app-font-mono), "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.outer-poi-cluster {
+  color: #a7bbb6;
+  opacity: 1;
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    opacity 280ms cubic-bezier(0.4, 0, 1, 1),
+    transform 280ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.outer-poi-cluster.exiting {
+  opacity: 0;
+  transform: scale(0.96);
+}
+
+.outer-poi-level {
+  stroke: #718582;
+  stroke-width: 1;
+  stroke-dasharray: 2 5;
+  opacity: 0.3;
+}
+
+.outer-poi-cluster.dom .outer-poi-level {
+  stroke-width: 1.2;
+  opacity: 0.56;
+}
+
+.outer-poi-zone {
+  fill: #718582;
+  opacity: 0.05;
+}
+
+.outer-poi-cluster.bid .outer-poi-zone {
+  fill: #00e676;
+}
+
+.outer-poi-cluster.ask .outer-poi-zone {
+  fill: #ff3b5c;
+}
+
+.outer-poi-cluster.high .outer-poi-zone {
+  opacity: 0.16;
+}
+
+.outer-poi-cluster.extreme .outer-poi-zone {
+  opacity: 0.26;
+}
+
+.outer-poi-leader {
+  fill: none;
+  stroke: #91aaa4;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.52;
+}
+
+.outer-poi-cluster.bid .outer-poi-level,
+.outer-poi-cluster.bid .outer-poi-leader {
+  color: #00e676;
+  stroke: #00e676;
+}
+
+.outer-poi-cluster.ask .outer-poi-level,
+.outer-poi-cluster.ask .outer-poi-leader {
+  color: #ff3b5c;
+  stroke: #ff3b5c;
+}
+
+.outer-poi-cluster.high .outer-poi-level,
+.outer-poi-cluster.extreme .outer-poi-level {
+  stroke-width: 1.4;
+  opacity: 0.68;
+}
+
+.outer-poi-anchor {
+  fill: #0d1414;
+  stroke: #a7bbb6;
+  stroke-width: 1.5;
+}
+
+.outer-poi-cluster.bid .outer-poi-anchor {
+  stroke: #00e676;
+}
+
+.outer-poi-cluster.ask .outer-poi-anchor {
+  stroke: #ff3b5c;
+}
+
+.outer-poi-cluster.high .outer-poi-anchor {
+  stroke-width: 2;
+  filter: drop-shadow(0 0 4px currentColor);
+}
+
+.outer-poi-pulse-ring {
+  fill: none;
+  stroke: #f8d477;
+  stroke-width: 1.5;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.outer-poi-cluster.extreme .outer-poi-pulse-ring {
+  animation: outer-poi-ring-pulse 1.8s ease-out infinite;
+}
+
+.outer-poi-foreign {
+  overflow: visible;
+}
+
+.outer-poi-pill {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 3px 7px;
+  overflow: hidden;
+  border: 1px solid rgba(133, 156, 150, 0.48);
+  border-radius: 4px;
+  background: rgba(9, 14, 14, 0.72);
+  color: #d7e5df;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+  cursor: help;
+  opacity: 1;
+  transform: translate3d(0, var(--poi-y-offset, 0px), 0);
+  transition:
+    transform 380ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 280ms cubic-bezier(0.4, 0, 1, 1),
+    background-color 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+  will-change: transform, opacity;
+  pointer-events: auto;
+}
+
+.outer-poi-pill:hover,
+.outer-poi-pill:focus-visible {
+  outline: none;
+  border-color: rgba(210, 230, 222, 0.8);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.62);
+}
+
+.outer-poi-tag {
+  overflow: hidden;
+  color: #91aaa4;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outer-poi-value {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px;
+  font-size: 10px;
+  line-height: 1.15;
+}
+
+.outer-poi-value strong {
+  color: #e7f2ed;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.outer-poi-value b {
+  color: #c3d4ce;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.outer-poi-cluster.bid .outer-poi-pill {
+  border-color: rgba(0, 230, 118, 0.55);
+  background: rgba(8, 29, 21, 0.73);
+}
+
+.outer-poi-cluster.bid .outer-poi-tag,
+.outer-poi-cluster.bid .outer-poi-value b {
+  color: #00e676;
+}
+
+.outer-poi-cluster.ask .outer-poi-pill {
+  border-color: rgba(255, 59, 92, 0.58);
+  background: rgba(34, 13, 19, 0.73);
+}
+
+.outer-poi-cluster.ask .outer-poi-tag,
+.outer-poi-cluster.ask .outer-poi-value b {
+  color: #ff687d;
+}
+
+.outer-poi-cluster.high .outer-poi-pill {
+  border-width: 1.5px;
+  box-shadow:
+    0 0 10px rgba(211, 191, 122, 0.16),
+    0 3px 10px rgba(0, 0, 0, 0.5);
+}
+
+.outer-poi-cluster.extreme .outer-poi-pill {
+  border-color: #f3cb68;
+  background: rgba(36, 29, 14, 0.76);
+}
+
+.outer-poi-cluster.extreme .outer-poi-tag,
+.outer-poi-cluster.extreme .outer-poi-value b {
+  color: #f3cb68;
+}
+
+.outer-poi-cluster.entering .outer-poi-leader {
+  animation: outer-poi-line-enter 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.outer-poi-cluster.entering .outer-poi-anchor {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: outer-poi-anchor-enter 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.outer-poi-cluster.entering .outer-poi-pill {
+  animation: outer-poi-pill-enter 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.outer-poi-cluster.updating .outer-poi-pill {
+  animation: outer-poi-update-glow 600ms ease-out both;
+}
+
+.outer-poi-cluster.exiting .outer-poi-pill {
+  opacity: 0;
+  transform: translate3d(0, 0, 0) scale(0.96);
+}
+
+@keyframes outer-poi-line-enter {
+  from {
+    stroke-dashoffset: 28;
+    opacity: 0;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 0.72;
+  }
+}
+
+@keyframes outer-poi-anchor-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.25);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes outer-poi-pill-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes outer-poi-update-glow {
+  0%,
+  100% {
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.48);
+  }
+  45% {
+    box-shadow:
+      0 0 13px rgba(243, 203, 104, 0.55),
+      0 3px 10px rgba(0, 0, 0, 0.48);
+  }
+}
+
+@keyframes outer-poi-ring-pulse {
+  0% {
+    opacity: 0.8;
+    transform: scale(0.55);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.85);
+  }
+}
+
+@media (max-width: 640px) {
+  .outer-poi-pill {
+    padding-inline: 5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .outer-poi-cluster,
+  .outer-poi-pill {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .outer-poi-cluster.extreme .outer-poi-pulse-ring {
+    animation: none !important;
+    opacity: 0.45;
+  }
+}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BellRing, ChevronDown } from 'lucide-react';
 import { useLimitBoxAlerts } from '@/hooks/useLimitBoxAlerts';
 import { formatLimitUsd } from '@/lib/limitBoxAlertEngine';
@@ -36,7 +36,11 @@ function BaselineReadout({ label, current, baseline, next, warm }: {
   </div>;
 }
 
-export default function LimitBoxAlertControl({ symbol, getBoxValues }: { symbol: string; getBoxValues: () => LimitBoxValues }) {
+export default function LimitBoxAlertControl({ symbol, getBoxValues, onAlertsEnabledChange }: {
+  symbol: string;
+  getBoxValues: () => LimitBoxValues;
+  onAlertsEnabledChange?: (enabled: boolean) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [customUsd, setCustomUsd] = useState('');
   const { config, setConfig, snapshot, speechMessage } = useLimitBoxAlerts(symbol, getBoxValues, open);
@@ -46,6 +50,10 @@ export default function LimitBoxAlertControl({ symbol, getBoxValues }: { symbol:
   };
   const active = config.buyEnabled || config.sellEnabled;
   const manualSelected = !manualOptions.some((option) => option.value === config.manualThresholdUsd);
+
+  useEffect(() => {
+    onAlertsEnabledChange?.(active);
+  }, [active, onAlertsEnabledChange]);
 
   return <div className="limit-alert-control">
     <button
