@@ -2,7 +2,9 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Route, Router as WouterRouter, Switch } from 'wouter';
 import { Activity, ArrowDownUp, BarChart3, BellRing, BookOpen, ChevronDown, CircleHelp, Crosshair, Expand, Flame, Grid2X2, LayoutPanelLeft, Minimize2, Pause, Play, RotateCcw, Search, ShieldCheck, SlidersHorizontal, Star, Sun, Target, TrendingDown, TrendingUp, X } from 'lucide-react';
 import AbsorptionVisualizer from '@/components/absorption-visualizer';
+import AbsorptionShieldOverlay from '@/components/absorption-shield-overlay';
 import DomVisualizer from '@/components/dom-visualizer';
+import { TradeSetupCard, TrapToTriggerOverlay } from '@/components/trap-to-trigger';
 import ExecutionFlowPanel from '@/components/execution-flow-panel';
 import FootprintClusterChart from '@/components/footprint-cluster-chart';
 import { IcebergRadar } from '@/components/iceberg-radar';
@@ -13,10 +15,15 @@ import MarketRegimeDetector from '@/components/market-regime-detector';
 import MultiTimeframeBias from '@/components/multi-timeframe-bias';
 import MoveRadar from '@/components/move-radar';
 import OpenInterestScreener from '@/components/open-interest-screener';
+import PriceScaleOverlay from '@/components/price-scale-overlay';
+import PoiLiveRead from '@/components/poi-live-read';
+import PoiDepthLimitBadgesOverlay from '@/components/poi-depth-limit-badges';
 import SpoofingDetectionPanel from '@/components/spoofing-detection-panel';
 import VolumeProfile3D from '@/components/volume-profile-3d';
 import type { IcebergAlert } from '@/hooks/use-iceberg-engine';
-import { useBinanceMarket, useMarketPulse, usePerpetualSymbols, type Candle, type ContractType, type DepthLevel, type LevelExecution, type Liquidation, type MarketStatus, type SymbolInfo, type Trade } from '@/hooks/use-binance-market';
+import { useAbsorptionShield } from '@/hooks/useAbsorptionShield';
+import { useBinanceMarket, useMarketPulse, usePerpetualSymbols, type AggressiveTradeFlow, type Candle, type ContractType, type DepthLevel, type LevelExecution, type Liquidation, type MarketStatus, type SymbolInfo, type Trade, type TradeFeedMode } from '@/hooks/use-binance-market';
+import { detectTrapToTriggerSetup } from '@/lib/trapToTrigger';
 import type { LimitBoxValues } from '@/types/limitBoxAlerts';
 import { analyzeAbsorption, buildSwingLiquidity, buildVolumeProfile, buildVwapBands, detectCurrentPressureDivergence, detectDivergences, detectFlowEvents, stackedImbalance, type AbsorptionZone, type Divergence, type DivergenceType, type FlowEvent, type PressureDivergenceSnapshot, type SwingLiquidity } from '@/utils/orderflow';
 
@@ -835,7 +842,7 @@ function SwingLiquidityOverlay({ zones, min, max, pad, height, width, y }: { zon
   })}</>;
 }
 
-function PoiLimitAmount({ side, target, y, chartWidth, rightPad, visible }: { side: 'bid' | 'ask'; target: number; y: number; chartWidth: number; rightPad: number; visible: boolean }) {
+function PoiLimitAmount({ side, target, y, chartWidth, rightPad, visible, aggressiveFlow, tradeFeedMode, quoteAsset }: { side: 'bid' | 'ask'; target: number; y: number; chartWidth: number; rightPad: number; visible: boolean; aggressiveFlow: AggressiveTradeFlow; tradeFeedMode: TradeFeedMode; quoteAsset: string }) {
   const groupRef = useRef<SVGGElement>(null);
   const targetRef = useRef(target);
   targetRef.current = target;
@@ -849,14 +856,14 @@ function PoiLimitAmount({ side, target, y, chartWidth, rightPad, visible }: { si
   const motionTimeoutRef = useRef<number | null>(null);
   const pillWidth = 178;
   const pillHeight = 42;
-  const pillX = chartWidth - rightPad - pillWidth - 4;
+  const pillX = Math.max(4, chartWidth - rightPad - pillWidth - 124);
 
   useLayoutEffect(() => {
     const group = groupRef.current;
     const svg = group?.ownerSVGElement;
     if (!group || !svg) return;
     const chartHeight = svg.viewBox.baseVal.height;
-    const markers = Array.from(svg.querySelectorAll<SVGGElement>('.poi-limit-amount'))
+    const markers = Array.from(svg.querySelectorAll<SVGGElement>('.poi-limit-amount:not(.poi-depth-badge)'))
       .map((marker) => ({
         element: marker,
         levelY: Number(marker.dataset.levelY),
@@ -958,6 +965,37 @@ function PoiLimitAmount({ side, target, y, chartWidth, rightPad, visible }: { si
       : `$${Math.round(value)}`;
   const heavy = smoothedTarget >= 1_000_000;
   const isBuy = side === 'bid';
+  const aggressiveSide = isBuy ? 'sell' : 'buy';
+  const aggressiveAmount = isBuy ? aggressiveFlow.sellNotional : aggressiveFlow.buyNotional;
+  const aggressiveAge = aggressiveFlow.lastWebsocketTradeAt == null
+    ? Number.POSITIVE_INFINITY
+    : Date.now() - aggressiveFlow.lastWebsocketTradeAt;
+  const websocketSessionAge = aggressiveFlow.websocketConnectedAt == null
+    ? Number.NEGATIVE_INFINITY
+    : Date.now() - aggressiveFlow.websocketConnectedAt;
+  const aggressiveIsLive = aggressiveFlow.notionalAvailable &&
+    tradeFeedMode === 'websocket' &&
+    websocketSessionAge >= 5_000 &&
+    aggressiveAge >= 0 &&
+    aggressiveAge <= 5_000;
+  const aggressiveStatus = !aggressiveFlow.notionalAvailable
+    ? 'NO SIZE'
+    : aggressiveIsLive
+      ? formatAggressiveUsd(aggressiveAmount)
+      : tradeFeedMode === 'rest-fallback'
+        ? 'REST ONLY'
+        : tradeFeedMode === 'error'
+          ? 'NO FEED'
+          : tradeFeedMode === 'websocket'
+            ? aggressiveFlow.websocketConnectedAt != null && websocketSessionAge < 5_000
+              ? 'WARMING'
+              : 'STALE'
+            : 'WAITING';
+  const aggressiveLabel = aggressiveSide === 'sell' ? 'AGG SELL · 5S' : 'AGG BUY · 5S';
+  const passiveDescription = `${isBuy ? 'Buy' : 'Sell'} limit visible-depth amount, two-second average: ${formatUsd(displayAmount)} USDT`;
+  const aggressiveDescription = aggressiveIsLive
+    ? `Aggressive ${aggressiveSide} market-trade notional in the last five seconds: ${formatAggressiveUsd(aggressiveAmount)} ${quoteAsset}`
+    : `Aggressive ${aggressiveSide} flow unavailable as live data: ${aggressiveStatus}`;
 
   return <g
     ref={groupRef}
@@ -965,19 +1003,32 @@ function PoiLimitAmount({ side, target, y, chartWidth, rightPad, visible }: { si
     transform={`translate(${pillX} ${y - pillHeight / 2})`}
     data-level-y={y}
     data-x={pillX}
+    aria-label={`${passiveDescription}. ${aggressiveDescription}.`}
     pointerEvents="none"
   >
+    <title>{`${passiveDescription}. ${aggressiveDescription}. Source: Binance aggregate trades; taker side is identified from the buyer-maker flag.`}</title>
     <path className="poi-limit-leader" />
     <circle className="poi-limit-node" r="2.5" />
     <rect className="poi-limit-pill" width={pillWidth} height={pillHeight} rx="7" />
     <line className="poi-limit-accent" x1="0" y1="5" x2="0" y2="37" />
-    <text x="12" y="13" className="poi-limit-label">{isBuy ? '▲ BUY LIMIT · 2S AVG' : '▼ SELL LIMIT · 2S AVG'}</text>
-    <text x="12" y="34" className="poi-limit-value">{visible ? formatUsd(displayAmount) : '$0'}</text>
-    <text x="166" y="34" className="poi-limit-usdt" textAnchor="end">USDT</text>
+    <line className="poi-limit-divider" x1="93" y1="7" x2="93" y2="35" />
+    <text x="10" y="12" className="poi-limit-label poi-limit-primary-label">{isBuy ? '▲ BUY LIMIT · 2S AVG' : '▼ SELL LIMIT · 2S AVG'}</text>
+    <text x="100" y="12" className="poi-limit-flow-label">{aggressiveLabel}</text>
+    <text x="10" y="33" className="poi-limit-value">{visible ? formatUsd(displayAmount) : '$0'}</text>
+    <text x="100" y="33" className="poi-limit-flow-value">{aggressiveStatus}</text>
+    {aggressiveIsLive && <text x="170" y="33" className="poi-limit-usdt" textAnchor="end">{quoteAsset}</text>}
+    {visible && <text x="88" y="33" className="poi-limit-usdt" textAnchor="end">USDT</text>}
   </g>;
 }
 
-function CandleChart({ symbol, candles, compactMode, interval, bids, asks, trades, levelExecutions, price, divergences, events, absorptionZones, icebergAlerts, visibility, poiLimitOverlay, onLimitBoxValues, hoveredTime, onHover, onPan, onZoom, riskLevels, onRiskChange, visibleStart, visibleEnd, scaleMode, autoFit }: { symbol: string; candles: Candle[]; compactMode: boolean; interval: string; bids: DepthLevel[]; asks: DepthLevel[]; trades: Trade[]; levelExecutions: LevelExecution[]; price: number | null; divergences: Divergence[]; events: FlowEvent[]; absorptionZones: AbsorptionZone[]; icebergAlerts: IcebergAlert[]; visibility: IndicatorVisibility; poiLimitOverlay: boolean; onLimitBoxValues: (values: { symbol: string; buy: number | null; sell: number | null }) => void; hoveredTime: number | null; onHover: (time: number | null) => void; onPan: (deltaBars: number) => void; onZoom: (delta: number) => void; riskLevels: RiskLevels; onRiskChange: (levels: RiskLevels) => void; visibleStart: number; visibleEnd: number; scaleMode: ChartScale; autoFit: boolean }) {
+function formatAggressiveUsd(value: number) {
+  if (value >= 1e9) return `$${(value / 1e9).toFixed(2)}B`;
+  if (value >= 1e6) return `$${(value / 1e6).toFixed(2)}M`;
+  if (value >= 1e3) return `$${(value / 1e3).toFixed(1)}K`;
+  return `$${Math.round(value)}`;
+}
+
+function CandleChart({ symbol, candles, compactMode, interval, bids, asks, trades, aggressiveFlow, tradeFeedMode, quoteAsset, levelExecutions, price, divergences, events, absorptionZones, icebergAlerts, visibility, poiLimitOverlay, onLimitBoxValues, hoveredTime, onHover, onPan, onZoom, riskLevels, onRiskChange, visibleStart, visibleEnd, scaleMode, autoFit }: { symbol: string; candles: Candle[]; compactMode: boolean; interval: string; bids: DepthLevel[]; asks: DepthLevel[]; trades: Trade[]; aggressiveFlow: AggressiveTradeFlow; tradeFeedMode: TradeFeedMode; quoteAsset: string; levelExecutions: LevelExecution[]; price: number | null; divergences: Divergence[]; events: FlowEvent[]; absorptionZones: AbsorptionZone[]; icebergAlerts: IcebergAlert[]; visibility: IndicatorVisibility; poiLimitOverlay: boolean; onLimitBoxValues: (values: { symbol: string; buy: number | null; sell: number | null }) => void; hoveredTime: number | null; onHover: (time: number | null) => void; onPan: (deltaBars: number) => void; onZoom: (delta: number) => void; riskLevels: RiskLevels; onRiskChange: (levels: RiskLevels) => void; visibleStart: number; visibleEnd: number; scaleMode: ChartScale; autoFit: boolean }) {
   const dragRef = useRef<{ pointerId: number; x: number; lastX: number; pinchDistance: number | null } | null>(null);
   const anchoredWallsRef = useRef<{ symbol: string; bid?: { price: number; initialQty: number }; ask?: { price: number; initialQty: number } }>({ symbol });
   const placedLabelsRef = useRef(new Map<string, OverlayLabel>());
@@ -1234,7 +1285,7 @@ function CandleChart({ symbol, candles, compactMode, interval, bids, asks, trade
     if (value == null || value < min || value > max) return null;
     return <g className="risk-overlay" onPointerDown={(event) => { (event.currentTarget as SVGElement).setPointerCapture(event.pointerId); const move = (moveEvent: PointerEvent) => { const rect = (event.currentTarget.ownerSVGElement as SVGSVGElement).getBoundingClientRect(); const next = max - ((moveEvent.clientY - rect.top) / rect.height) * span; onRiskChange({ ...riskLevels, [key]: Math.max(min, Math.min(max, next)) }); }; const stop = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', stop); }; window.addEventListener('pointermove', move); window.addEventListener('pointerup', stop); }}><line x1={pad.l} x2={width - pad.r} y1={y(value)} y2={y(value)} stroke={color} strokeWidth="1.5" strokeDasharray="5 3" /><text x={pad.l + 5} y={y(value) - 4} className="risk-label" fill={color}>{label} {fmt(value, 2)}</text></g>;
   };
-     return <div className="chart-wrap"><div className="chart-surface"><VolumeProfile3D profile={profile} minPrice={min} maxPrice={max} chartWidth={width} chartHeight={height} plotTop={pad.t} plotBottom={pad.b} axisPadding={pad.r} /><svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="candle-svg" role="img" aria-label="Live primary price action candlestick chart" onMouseLeave={() => onHover(null)} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); dragRef.current = { pointerId: event.pointerId, x: event.clientX, lastX: event.clientX, pinchDistance: null }; }} onPointerMove={(event) => { const drag = dragRef.current; if (!drag || drag.pointerId !== event.pointerId) return; const dx = event.clientX - drag.lastX; if (Math.abs(dx) > 1) { onPan(Math.round(-(dx / width) * visible.length)); drag.lastX = event.clientX; } }} onPointerUp={() => { dragRef.current = null; }} onPointerCancel={() => { dragRef.current = null; }}><defs><linearGradient id="wall-ask-fill" x1="0" x2="1"><stop offset="0" stopColor="#ef6f6a" stopOpacity=".03" /><stop offset=".58" stopColor="#ef6f6a" stopOpacity=".22" /><stop offset="1" stopColor="#ef6f6a" stopOpacity=".02" /></linearGradient><linearGradient id="wall-bid-fill" x1="0" x2="1"><stop offset="0" stopColor="#46d9b4" stopOpacity=".03" /><stop offset=".58" stopColor="#46d9b4" stopOpacity=".25" /><stop offset="1" stopColor="#46d9b4" stopOpacity=".02" /></linearGradient><filter id="wall-glow"><feGaussianBlur stdDeviation="3" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter></defs>{[0, .25, .5, .75, 1].map((ratio) => <g key={ratio}><line x1={pad.l} x2={width - pad.r} y1={pad.t + ratio * (height - pad.t - pad.b)} y2={pad.t + ratio * (height - pad.t - pad.b)} className="chart-grid" /><text x={width - pad.r + 8} y={pad.t + ratio * (height - pad.t - pad.b) + 4} className="axis-label">{fmt(max - ratio * span, 0)}</text></g>)}{profile.map((node, index) => { const nodeY = y(node.price); const nodeHeight = Math.max(3, (height - pad.t - pad.b) / profile.length * .72); const nodeWidth = node.volume / maxProfileVolume * 76; return <rect key={`profile-${index}`} x={width - pad.r - nodeWidth} y={nodeY - nodeHeight / 2} width={nodeWidth} height={nodeHeight} className={node.isPoc ? 'profile-node poc' : 'profile-node'} />; })}<path d={path('upper2')} className="study-band band-outer" /><path d={path('upper1')} className="study-band" /><path d={path('vwap')} className="study-vwap" /><path d={path('lower1')} className="study-band" /><path d={path('lower2')} className="study-band band-outer" />{walls.map((wall, index) => { if (wall.price < min || wall.price > max) return null; const flow = wallFlowFor(wall); const wallOpacity = Math.max(.32, .88 - (1 - flow.remainingRatio) * .46); const label = wall.side === 'bid' ? 'BUYER WALL' : 'SELLER WALL'; const opposingLabel = wall.side === 'ask' ? 'BUY AGGRESSOR' : 'SELL AGGRESSOR'; const wallY = y(wall.price); const bandHeight = Math.max(5, height * .032); const vortexX = width * .71; const cardX = Math.min(width - pad.r - 238, Math.max(pad.l + 12, vortexX + 26)); const cardY = Math.max(pad.t + 4, Math.min(height - pad.b - 57, wallY - 30)); const status = flow.contacted ? 'CONTACT' : wall.visible ? 'WATCHING' : 'NO VISIBLE DEPTH'; return <g key={`wall-${wall.side}-${wall.price}`} className={`chart-wall-group ${wall.side}${flow.contacted ? ' is-contacted' : ''}`} style={{ opacity: wallOpacity }}><rect className="wall-field" x={pad.l} y={wallY - bandHeight / 2} width={width * .78} height={bandHeight} rx="5" /><line x1={pad.l} x2={width - pad.r} y1={wallY} y2={wallY} className="liquidity-wall" /><text x={pad.l + 10} y={wallY - 11} className="wall-label wall-label-primary">{label}</text><text x={pad.l + 10} y={wallY + 9} className="wall-value-label">{compact(flow.initialNotional)} USDT <tspan className="wall-value-separator">·</tspan> {compact(flow.visibleNotional)} VISIBLE</text>{flow.contacted && <g className="wall-vortex" transform={`translate(${vortexX} ${wallY})`} filter="url(#wall-glow)"><ellipse rx="45" ry="15" /><ellipse rx="30" ry="10" /><ellipse rx="14" ry="5" />{particleOffsets.map((particle, particleIndex) => <circle key={particleIndex} cx={particle.x} cy={particle.y} r={particle.r} style={{ animationDelay: particle.delay }} />)}</g>}     <text x={width - pad.r - 7} y={wallY - 6} className="wall-status-label" textAnchor="end">{status} · {fmt(wall.price, 2)}</text>{poiLimitOverlay && <PoiLimitAmount side={wall.side} target={flow.visibleNotional} y={wallY} chartWidth={width} rightPad={pad.r} visible={wall.visible} />}{flow.contacted && <><g className="wall-contact-spark"><circle cx={vortexX} cy={wallY} r="4" /><circle cx={vortexX - 11} cy={wallY - 8} r="1.5" /><circle cx={vortexX + 12} cy={wallY - 11} r="1.4" /><circle cx={vortexX + 16} cy={wallY + 8} r="1.2" /></g><g className="wall-contact-popup" transform={`translate(${cardX} ${cardY})`}><rect width="238" height="54" rx="3" /><text x="8" y="12" className="wall-contact-title">{label} CONTACT · ESTIMATE</text><text x="8" y="25">{opposingLabel} {compact(flow.estimatedAggressorNotional)} USDT</text><text x="8" y="37">INITIAL {compact(flow.initialNotional)} · VISIBLE {compact(flow.visibleNotional)}</text><text x="8" y="48" className="wall-contact-note">PUBLIC TRADES / DEPTH — NOT INDIVIDUAL ORDER FILL</text></g></>}</g>; })}{currentPrice != null && <g className="current-price-marker"><line x1={pad.l} x2={width - pad.r} y1={y(currentPrice)} y2={y(currentPrice)} /><rect x={width - pad.r + 1} y={y(currentPrice) - 10} width="50" height="20" rx="2" /><text x={width - pad.r + 26} y={y(currentPrice) + 3} textAnchor="middle">{fmt(currentPrice, currentPrice > 1000 ? 0 : 2)}</text></g>}{absorptionZones.slice(-6).map((zone) => { const x = xForTime(zone.endTime); if (x == null || zone.price < min || zone.price > max) return null; const buyerTrap = zone.direction === 'buyer-trap'; return <g key={`absorption-zone-${zone.id}`} className={`chart-absorption-zone ${zone.direction}`}><line x1={pad.l} x2={width - pad.r} y1={y(zone.price)} y2={y(zone.price)} /><circle cx={x} cy={y(zone.price)} r="6" /><text x={Math.min(width - pad.r - 128, Math.max(pad.l + 8, x + 9))} y={y(zone.price) - 7}>{buyerTrap ? 'BUYER ATTACK → SELL ABSORPTION' : 'SELLER ATTACK → BUY ABSORPTION'} · {compact(zone.absorbedVolume)} ABS</text></g>; })}{divergences.map((divergence, index) => { const x1 = xForTime(divergence.fromTime); const x2 = xForTime(divergence.toTime); if (x1 == null || x2 == null) return null; return <line key={`price-divergence-${divergence.study}-${index}`} x1={x1} x2={x2} y1={y(divergence.priceFrom)} y2={y(divergence.priceTo)} className={`divergence-line ${divergence.type}`} />; })}{riskLine('entry', 'ENTRY', 'var(--cyan)')}{riskLine('stop', 'STOP', 'var(--red)')}{riskLine('target', 'TARGET', 'var(--green)')}{visible.map((candle, index) => { const x = pad.l + index * xStep + xStep / 2; const bullish = candle.close >= candle.open; const color = bullish ? 'var(--green)' : 'var(--red)'; const event = eventMap.get(candle.time); const institutional = candle.largeBuyVolume > 0 || candle.largeSellVolume > 0; const iceberg = icebergAlerts.find((alert) => alert.timestamp >= candle.time && alert.timestamp < candle.time + barMs && alert.price >= candle.low && alert.price <= candle.high); return <g key={candle.time} className={`candle${iceberg ? ' iceberg-candle' : ''}`} onMouseEnter={() => onHover(candle.time)}><rect className="candle-hit-area" x={pad.l + index * xStep} y={pad.t} width={xStep} height={height - pad.t - pad.b} />{institutional && <><polygon className="institution-diamond" points={`${x},${Math.max(9, y(candle.high) - 16)} ${x + 6},${Math.max(9, y(candle.high) - 10)} ${x},${Math.max(9, y(candle.high) - 4)} ${x - 6},${Math.max(9, y(candle.high) - 10)}`} /><text className="institution-badge" x={x + 10} y={Math.max(13, y(candle.high) - 8)}>INST</text></>}{iceberg && <><rect className="iceberg-pillar" x={x - Math.max(4, candleWidth * .8)} y={Math.max(pad.t + 3, y(candle.high) - 7)} width={Math.max(8, candleWidth * 1.6)} height={Math.max(34, y(candle.low) - y(candle.high) + 14)} rx="2" /><ellipse className="iceberg-aura" cx={x} cy={y((candle.high + candle.low) / 2)} rx={Math.max(14, candleWidth * 1.7)} ry={Math.max(30, (y(candle.low) - y(candle.high)) * .65)} /><rect className="iceberg-badge" x={Math.max(pad.l, x - 29)} y={Math.max(pad.t + 4, y(candle.high) - 26)} width="58" height="14" rx="2" /><text className="iceberg-banner" x={x} y={Math.max(pad.t + 14, y(candle.high) - 16)} textAnchor="middle">ICEBERG</text></>}{event?.kind === 'absorption' && <circle className="absorption-mark" cx={x} cy={y(event.price)} r="6" />}{event?.kind.startsWith('sweep') && <text className="sweep-label" x={x} y={event.kind === 'sweep-high' ? y(event.price) - 8 : y(event.price) + 14}>SWEEP</text>}<line x1={x} x2={x} y1={y(candle.high)} y2={y(candle.low)} stroke={color} strokeWidth="1" /><rect x={x - candleWidth / 2} y={Math.min(y(candle.open), y(candle.close))} width={candleWidth} height={Math.max(1.5, Math.abs(y(candle.open) - y(candle.close)))} fill={color} opacity=".9" /></g>; })}{hoveredTime != null && visible.map((candle, index) => candle.time === hoveredTime ? <line key={`primary-crosshair-${candle.time}`} className="flow-crosshair" x1={pad.l + index * xStep + xStep / 2} x2={pad.l + index * xStep + xStep / 2} y1={pad.t} y2={height - pad.b} /> : null)}{visible.map((candle, index) => <text key={`time-${candle.time}`} className="time-label" x={pad.l + index * xStep + xStep / 2} y={height - 9} textAnchor="middle">{index % Math.max(1, Math.ceil(visible.length / 7)) === 0 ? formatCandleTime(candle.time) : ''}</text>)}</svg></div><div className="chart-legend"><span><i className="legend-green" /> bullish candle</span><span><i className="legend-red" /> bearish candle</span><span><i className="legend-amber" /> INST flow</span><span><i className="legend-cyan" /> ICEBERG / VWAP</span><span><i className="legend-absorption" /> absorption zones</span><span><Tip>Primary candles are live Binance klines; walls use the visible depth book.</Tip> DATA: LIVE</span></div></div>;
+     return <div className="chart-wrap"><div className="chart-surface"><VolumeProfile3D profile={profile} minPrice={min} maxPrice={max} chartWidth={width} chartHeight={height} plotTop={pad.t} plotBottom={pad.b} axisPadding={pad.r} /><svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="candle-svg" role="img" aria-label="Live primary price action candlestick chart" onMouseLeave={() => onHover(null)} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); dragRef.current = { pointerId: event.pointerId, x: event.clientX, lastX: event.clientX, pinchDistance: null }; }} onPointerMove={(event) => { const drag = dragRef.current; if (!drag || drag.pointerId !== event.pointerId) return; const dx = event.clientX - drag.lastX; if (Math.abs(dx) > 1) { onPan(Math.round(-(dx / width) * visible.length)); drag.lastX = event.clientX; } }} onPointerUp={() => { dragRef.current = null; }} onPointerCancel={() => { dragRef.current = null; }}><defs><linearGradient id="wall-ask-fill" x1="0" x2="1"><stop offset="0" stopColor="#ef6f6a" stopOpacity=".03" /><stop offset=".58" stopColor="#ef6f6a" stopOpacity=".22" /><stop offset="1" stopColor="#ef6f6a" stopOpacity=".02" /></linearGradient><linearGradient id="wall-bid-fill" x1="0" x2="1"><stop offset="0" stopColor="#46d9b4" stopOpacity=".03" /><stop offset=".58" stopColor="#46d9b4" stopOpacity=".25" /><stop offset="1" stopColor="#46d9b4" stopOpacity=".02" /></linearGradient><filter id="wall-glow"><feGaussianBlur stdDeviation="3" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter></defs>{[0, .25, .5, .75, 1].map((ratio) => <g key={ratio}><line x1={pad.l} x2={width - pad.r} y1={pad.t + ratio * (height - pad.t - pad.b)} y2={pad.t + ratio * (height - pad.t - pad.b)} className="chart-grid" /><text x={width - pad.r + 8} y={pad.t + ratio * (height - pad.t - pad.b) + 4} className="axis-label">{fmt(max - ratio * span, 0)}</text></g>)}{profile.map((node, index) => { const nodeY = y(node.price); const nodeHeight = Math.max(3, (height - pad.t - pad.b) / profile.length * .72); const nodeWidth = node.volume / maxProfileVolume * 76; return <rect key={`profile-${index}`} x={width - pad.r - nodeWidth} y={nodeY - nodeHeight / 2} width={nodeWidth} height={nodeHeight} className={node.isPoc ? 'profile-node poc' : 'profile-node'} />; })}<path d={path('upper2')} className="study-band band-outer" /><path d={path('upper1')} className="study-band" /><path d={path('vwap')} className="study-vwap" /><path d={path('lower1')} className="study-band" /><path d={path('lower2')} className="study-band band-outer" />{walls.map((wall, index) => { if (wall.price < min || wall.price > max) return null; const flow = wallFlowFor(wall); const wallOpacity = Math.max(.32, .88 - (1 - flow.remainingRatio) * .46); const label = wall.side === 'bid' ? 'BUYER WALL' : 'SELLER WALL'; const opposingLabel = wall.side === 'ask' ? 'BUY AGGRESSOR' : 'SELL AGGRESSOR'; const wallY = y(wall.price); const bandHeight = Math.max(5, height * .032); const vortexX = width * .71; const cardX = Math.min(width - pad.r - 238, Math.max(pad.l + 12, vortexX + 26)); const cardY = Math.max(pad.t + 4, Math.min(height - pad.b - 57, wallY - 30)); const status = flow.contacted ? 'CONTACT' : wall.visible ? 'WATCHING' : 'NO VISIBLE DEPTH'; return <g key={`wall-${wall.side}-${wall.price}`} className={`chart-wall-group ${wall.side}${flow.contacted ? ' is-contacted' : ''}`} style={{ opacity: wallOpacity }}><rect className="wall-field" x={pad.l} y={wallY - bandHeight / 2} width={width * .78} height={bandHeight} rx="5" /><line x1={pad.l} x2={width - pad.r} y1={wallY} y2={wallY} className="liquidity-wall" /><text x={pad.l + 10} y={wallY - 11} className="wall-label wall-label-primary">{label}</text><text x={pad.l + 10} y={wallY + 9} className="wall-value-label">{compact(flow.initialNotional)} USDT <tspan className="wall-value-separator">·</tspan> {compact(flow.visibleNotional)} VISIBLE</text>{flow.contacted && <g className="wall-vortex" transform={`translate(${vortexX} ${wallY})`} filter="url(#wall-glow)"><ellipse rx="45" ry="15" /><ellipse rx="30" ry="10" /><ellipse rx="14" ry="5" />{particleOffsets.map((particle, particleIndex) => <circle key={particleIndex} cx={particle.x} cy={particle.y} r={particle.r} style={{ animationDelay: particle.delay }} />)}</g>}     <text x={width - pad.r - 7} y={wallY - 6} className="wall-status-label" textAnchor="end">{status} · {fmt(wall.price, 2)}</text>          {poiLimitOverlay && <PoiLimitAmount side={wall.side} target={flow.visibleNotional} y={wallY} chartWidth={width} rightPad={pad.r} visible={wall.visible} aggressiveFlow={aggressiveFlow} tradeFeedMode={tradeFeedMode} quoteAsset={quoteAsset} />}{flow.contacted && <><g className="wall-contact-spark"><circle cx={vortexX} cy={wallY} r="4" /><circle cx={vortexX - 11} cy={wallY - 8} r="1.5" /><circle cx={vortexX + 12} cy={wallY - 11} r="1.4" /><circle cx={vortexX + 16} cy={wallY + 8} r="1.2" /></g><g className="wall-contact-popup" transform={`translate(${cardX} ${cardY})`}><rect width="238" height="54" rx="3" /><text x="8" y="12" className="wall-contact-title">{label} CONTACT · ESTIMATE</text><text x="8" y="25">{opposingLabel} {compact(flow.estimatedAggressorNotional)} USDT</text><text x="8" y="37">INITIAL {compact(flow.initialNotional)} · VISIBLE {compact(flow.visibleNotional)}</text><text x="8" y="48" className="wall-contact-note">PUBLIC TRADES / DEPTH — NOT INDIVIDUAL ORDER FILL</text></g></>}</g>; })}{currentPrice != null && <g className="current-price-marker"><line x1={pad.l} x2={width - pad.r} y1={y(currentPrice)} y2={y(currentPrice)} /><rect x={width - pad.r + 1} y={y(currentPrice) - 10} width="50" height="20" rx="2" /><text x={width - pad.r + 26} y={y(currentPrice) + 3} textAnchor="middle">{fmt(currentPrice, currentPrice > 1000 ? 0 : 2)}</text></g>}{absorptionZones.slice(-6).map((zone) => { const x = xForTime(zone.endTime); if (x == null || zone.price < min || zone.price > max) return null; const buyerTrap = zone.direction === 'buyer-trap'; return <g key={`absorption-zone-${zone.id}`} className={`chart-absorption-zone ${zone.direction}`}><line x1={pad.l} x2={width - pad.r} y1={y(zone.price)} y2={y(zone.price)} /><circle cx={x} cy={y(zone.price)} r="6" /><text x={Math.min(width - pad.r - 128, Math.max(pad.l + 8, x + 9))} y={y(zone.price) - 7}>{buyerTrap ? 'BUYER ATTACK → SELL ABSORPTION' : 'SELLER ATTACK → BUY ABSORPTION'} · {compact(zone.absorbedVolume)} ABS</text></g>; })}{divergences.map((divergence, index) => { const x1 = xForTime(divergence.fromTime); const x2 = xForTime(divergence.toTime); if (x1 == null || x2 == null) return null; return <line key={`price-divergence-${divergence.study}-${index}`} x1={x1} x2={x2} y1={y(divergence.priceFrom)} y2={y(divergence.priceTo)} className={`divergence-line ${divergence.type}`} />; })}{riskLine('entry', 'ENTRY', 'var(--cyan)')}{riskLine('stop', 'STOP', 'var(--red)')}{riskLine('target', 'TARGET', 'var(--green)')}{visible.map((candle, index) => { const x = pad.l + index * xStep + xStep / 2; const bullish = candle.close >= candle.open; const color = bullish ? 'var(--green)' : 'var(--red)'; const event = eventMap.get(candle.time); const institutional = candle.largeBuyVolume > 0 || candle.largeSellVolume > 0; const iceberg = icebergAlerts.find((alert) => alert.timestamp >= candle.time && alert.timestamp < candle.time + barMs && alert.price >= candle.low && alert.price <= candle.high); return <g key={candle.time} className={`candle${iceberg ? ' iceberg-candle' : ''}`} onMouseEnter={() => onHover(candle.time)}><rect className="candle-hit-area" x={pad.l + index * xStep} y={pad.t} width={xStep} height={height - pad.t - pad.b} />{institutional && <><polygon className="institution-diamond" points={`${x},${Math.max(9, y(candle.high) - 16)} ${x + 6},${Math.max(9, y(candle.high) - 10)} ${x},${Math.max(9, y(candle.high) - 4)} ${x - 6},${Math.max(9, y(candle.high) - 10)}`} /><text className="institution-badge" x={x + 10} y={Math.max(13, y(candle.high) - 8)}>INST</text></>}{iceberg && <><rect className="iceberg-pillar" x={x - Math.max(4, candleWidth * .8)} y={Math.max(pad.t + 3, y(candle.high) - 7)} width={Math.max(8, candleWidth * 1.6)} height={Math.max(34, y(candle.low) - y(candle.high) + 14)} rx="2" /><ellipse className="iceberg-aura" cx={x} cy={y((candle.high + candle.low) / 2)} rx={Math.max(14, candleWidth * 1.7)} ry={Math.max(30, (y(candle.low) - y(candle.high)) * .65)} /><rect className="iceberg-badge" x={Math.max(pad.l, x - 29)} y={Math.max(pad.t + 4, y(candle.high) - 26)} width="58" height="14" rx="2" /><text className="iceberg-banner" x={x} y={Math.max(pad.t + 14, y(candle.high) - 16)} textAnchor="middle">ICEBERG</text></>}{event?.kind === 'absorption' && <circle className="absorption-mark" cx={x} cy={y(event.price)} r="6" />}{event?.kind.startsWith('sweep') && <text className="sweep-label" x={x} y={event.kind === 'sweep-high' ? y(event.price) - 8 : y(event.price) + 14}>SWEEP</text>}<line x1={x} x2={x} y1={y(candle.high)} y2={y(candle.low)} stroke={color} strokeWidth="1" /><rect x={x - candleWidth / 2} y={Math.min(y(candle.open), y(candle.close))} width={candleWidth} height={Math.max(1.5, Math.abs(y(candle.open) - y(candle.close)))} fill={color} opacity=".9" /></g>; })}{hoveredTime != null && visible.map((candle, index) => candle.time === hoveredTime ? <line key={`primary-crosshair-${candle.time}`} className="flow-crosshair" x1={pad.l + index * xStep + xStep / 2} x2={pad.l + index * xStep + xStep / 2} y1={pad.t} y2={height - pad.b} /> : null)}{visible.map((candle, index) => <text key={`time-${candle.time}`} className="time-label" x={pad.l + index * xStep + xStep / 2} y={height - 9} textAnchor="middle">{index % Math.max(1, Math.ceil(visible.length / 7)) === 0 ? formatCandleTime(candle.time) : ''}</text>)}</svg></div><div className="chart-legend"><span><i className="legend-green" /> bullish candle</span><span><i className="legend-red" /> bearish candle</span><span><i className="legend-amber" /> INST flow</span><span><i className="legend-cyan" /> ICEBERG / VWAP</span><span><i className="legend-absorption" /> absorption zones</span><span><Tip>Primary candles are live Binance klines; walls use the visible depth book.</Tip> DATA: LIVE</span></div></div>;
 }
 
 type FlowKind = 'pressure' | 'direction';
@@ -1420,6 +1471,8 @@ function AppShell() {
   const [windowEnd, setWindowEnd] = useState(0);
   const [chartFullscreen, setChartFullscreen] = useState(false);
   const [poiLimitOverlay, setPoiLimitOverlay] = useState(true);
+  const [showPoiWatchBadges, setShowPoiWatchBadges] = useState(true);
+  const [showPoiDepthBadges, setShowPoiDepthBadges] = useState(true);
   const [icebergAlerts, setIcebergAlerts] = useState<IcebergAlert[]>([]);
   const limitBoxValuesRef = useRef<LimitBoxValues>({ symbol: '', buy: null, sell: null });
   const [riskLevels, setRiskLevels] = useState<RiskLevels>({ entry: null, stop: null, target: null });
@@ -1428,12 +1481,40 @@ function AppShell() {
   const previousDivergenceTypeRef = useRef<{ scope: string; type: DivergenceType | null }>({ scope: '', type: null });
   const seenDivergenceKeysRef = useRef<{ scope: string; keys: Set<string> }>({ scope: '', keys: new Set() });
   const { symbols } = usePerpetualSymbols(contractType);
-  const { candles, bids, asks, depthChanges, trades, tradeHistory, tradeFeedMode, tradeFeedError, levelExecutions, liquidations, price, change, quoteVolume, status, lastMessageAt, latencyMs, reconnect } = useBinanceMarket(symbol, interval, paused, contractType);
+  const currentSymbolInfo = symbols.find((item) => item.symbol === symbol);
+  const quoteAsset = currentSymbolInfo?.quoteAsset ?? (contractType === 'usdt-m' ? 'USDT' : 'USD');
+  const { candles, bids, asks, depthChanges, trades, tradeHistory, aggressiveFlow, tradeFeedMode, tradeFeedError, levelExecutions, liquidations, price, change, quoteVolume, status, lastMessageAt, latencyMs, reconnect } = useBinanceMarket(symbol, interval, paused, contractType, currentSymbolInfo?.contractSize ?? null);
   const publishLimitBoxValues = useCallback((values: { symbol: string; buy: number | null; sell: number | null }) => {
     limitBoxValuesRef.current = values;
   }, []);
   const getLimitBoxValues = useCallback(() => limitBoxValuesRef.current, []);
-  const priceTickSize = useMemo(() => symbols.find((item) => item.symbol === symbol)?.priceTickSize ?? null, [symbol, symbols]);
+  const priceTickSize = currentSymbolInfo?.priceTickSize ?? null;
+  const absorptionShield = useAbsorptionShield({
+    symbol,
+    interval,
+    contractType,
+    candles,
+    bids,
+    asks,
+    trades: tradeHistory,
+    currentPrice: price,
+    priceTickSize,
+    marketStatus: status,
+    tradeFeedMode,
+    lastMessageAt,
+    enabled: poiLimitOverlay,
+  });
+  const trapToTrigger = useMemo(
+    () => detectTrapToTriggerSetup({
+      symbol,
+      candles,
+      pois: absorptionShield.pois,
+      states: absorptionShield.states,
+      currentPrice: price,
+      priceTickSize,
+    }),
+    [absorptionShield.pois, absorptionShield.states, candles, price, priceTickSize, symbol],
+  );
   const pulse = useMarketPulse(symbol, contractType);
   const pressureDivergences = useMemo(() => detectDivergences(candles, 'pressure'), [candles]);
   const directionDivergences = useMemo(() => detectDivergences(candles, 'direction'), [candles]);
@@ -1528,6 +1609,22 @@ function AppShell() {
              <MemoMoveRadar symbols={symbols} contractType={contractType} selected={symbol} onSelect={selectSymbol} />
              <MultiTimeframeBias />
              <IndicatorControlPanel visibility={indicatorVisibility} onChange={toggleIndicator} />
+            <PoiLiveRead
+              symbol={symbol}
+              interval={interval}
+              contractType={contractType}
+              candles={candles}
+              price={price}
+              priceTickSize={priceTickSize}
+              trades={tradeHistory}
+              bids={bids}
+              asks={asks}
+              depthChanges={depthChanges}
+              pois={absorptionShield.pois}
+              states={absorptionShield.states}
+              status={status}
+              tradeFeedMode={tradeFeedMode}
+            />
             <ChartNavigation candles={candles} visibleCount={visibleCount} onVisibleCount={(value) => { setVisibleCount(value); setWindowEnd(0); }} windowEnd={effectiveEnd} onWindowEnd={setWindowEnd} />
             <Panel id="price-action" title="Coin Price Chart (e.g., BTC/USDT Perpetual)" hint="Live OHLC price action with volume profile, point of control and visible orderbook liquidity walls.">
               <div className="flow-module-head price-chart-head">
@@ -1545,12 +1642,30 @@ function AppShell() {
                   <button className={`poi-limit-toggle ${poiLimitOverlay ? 'active' : ''}`} onClick={() => setPoiLimitOverlay((value) => !value)} aria-pressed={poiLimitOverlay} title="Toggle POI limit order amounts on the price chart" data-testid="toggle-poi-limit-overlay">
                     POI LIMITS <span>{poiLimitOverlay ? 'ON' : 'OFF'}</span>
                   </button>
-                  <LimitBoxAlertControl symbol={symbol} getBoxValues={getLimitBoxValues} />
+                  <button className={`poi-watch-toggle ${showPoiWatchBadges ? 'active' : ''}`} onClick={() => setShowPoiWatchBadges((value) => !value)} aria-pressed={showPoiWatchBadges} title="Show or hide POI WATCH BID/ASK badges" aria-label={showPoiWatchBadges ? 'Hide POI watch badges' : 'Show POI watch badges'} data-testid="toggle-poi-watch-badges">
+                    POI WATCH <span>{showPoiWatchBadges ? 'ON' : 'OFF'}</span>
+                  </button>
+                  <button className={`poi-limit-toggle ${showPoiDepthBadges ? 'active' : ''}`} onClick={() => setShowPoiDepthBadges((value) => !value)} aria-pressed={showPoiDepthBadges} title="Show or hide the additional three bid and ask depth badges" aria-label={showPoiDepthBadges ? 'Hide additional depth badges' : 'Show additional depth badges'} data-testid="toggle-poi-depth-badges">
+                    DEPTH 3× <span>{showPoiDepthBadges ? 'ON' : 'OFF'}</span>
+                  </button>
+                  <LimitBoxAlertControl symbol={symbol} getBoxValues={getLimitBoxValues} absorptionStates={absorptionShield.states} tradeSetup={trapToTrigger} />
                   <button className="chart-fullscreen-button" onClick={() => setChartFullscreen((value) => !value)} title={chartFullscreen ? 'Restore terminal layout' : 'Expand chart'} data-testid={chartFullscreen ? 'button-chart-restore' : 'button-chart-fullscreen'}>{chartFullscreen ? <Minimize2 size={13} /> : <Expand size={13} />}{chartFullscreen ? 'RESTORE' : 'FULLSCREEN'}</button>
                 </div>
               </div>
               <div className="flow-module-subtitle">OHLC price action · volume profile / POC · DOM liquidity walls</div>
-                   <CandleChart symbol={symbol} candles={candles} compactMode={compactMode} interval={interval} bids={bids} asks={asks} trades={trades} levelExecutions={levelExecutions} price={price} divergences={divergences} events={events} absorptionZones={indicatorVisibility.absorptionZones ? absorptionAnalysis.zones : []} icebergAlerts={indicatorVisibility.icebergOrders ? icebergAlerts : []} visibility={indicatorVisibility} poiLimitOverlay={poiLimitOverlay} onLimitBoxValues={publishLimitBoxValues} hoveredTime={hoveredTime} onHover={setHoveredTime} onPan={panChart} onZoom={zoomChart} riskLevels={riskLevels} onRiskChange={setRiskLevels} visibleStart={effectiveStart} visibleEnd={effectiveEnd} scaleMode="linear" autoFit />
+              <TradeSetupCard setup={trapToTrigger} />
+                   <CandleChart symbol={symbol} candles={candles} compactMode={compactMode} interval={interval} bids={bids} asks={asks} trades={trades} aggressiveFlow={aggressiveFlow} tradeFeedMode={tradeFeedMode} quoteAsset={quoteAsset} levelExecutions={levelExecutions} price={price} divergences={divergences} events={events} absorptionZones={indicatorVisibility.absorptionZones ? absorptionAnalysis.zones : []} icebergAlerts={indicatorVisibility.icebergOrders ? icebergAlerts : []} visibility={indicatorVisibility} poiLimitOverlay={poiLimitOverlay} onLimitBoxValues={publishLimitBoxValues} hoveredTime={hoveredTime} onHover={setHoveredTime} onPan={panChart} onZoom={zoomChart} riskLevels={riskLevels} onRiskChange={setRiskLevels} visibleStart={effectiveStart} visibleEnd={effectiveEnd} scaleMode="linear" autoFit />
+              <PoiDepthLimitBadgesOverlay
+                enabled={showPoiDepthBadges && poiLimitOverlay && indicatorVisibility.liquidityWalls}
+                candles={candles.slice(effectiveStart, effectiveEnd)}
+                bids={bids}
+                asks={asks}
+                currentPrice={price ?? trades[0]?.price ?? candles[candles.length - 1]?.close ?? null}
+                priceTickSize={priceTickSize}
+                compactMode={compactMode}
+              />
+              <PriceScaleOverlay enabled candles={candles} visibleStart={effectiveStart} visibleEnd={effectiveEnd} compactMode={compactMode} currentPrice={price ?? trades[0]?.price ?? null} priceTickSize={priceTickSize} />
+              <TrapToTriggerOverlay enabled={poiLimitOverlay && contractType === 'usdt-m'} candles={candles} visibleStart={effectiveStart} visibleEnd={effectiveEnd} compactMode={compactMode} setup={trapToTrigger} />
               <div className="chart-study-strip"><span><i className="study-line vwap-line" /> SESSION VWAP</span><span><i className="study-line wall-line" /> LIQUIDITY WALLS</span><span><i className="study-line poc-line" /> POC / 3D BUY-SELL PROFILE</span><span className="chart-study-note">Green = buy pressure; red = sell pressure</span></div>
              </Panel>
              <Panel id="flow-pressure" title="CUMULATIVE CANDLE / PRICE PRESSURE" hint="The running aggressive-volume balance. Green means buyers are dominant; red means sellers are dominant. Divergence lines compare price lows/highs to this flow series.">
@@ -1617,6 +1732,7 @@ function AppShell() {
       </div>
     </div>
     <footer className="disclaimer"><span><Sun size={13} /> Public market data only</span><span>Analytics, not financial advice. Binance streams can disconnect or arrive delayed. No execution, account, or private endpoints are used.</span><span className="footer-brand">CryptoSphere OrdeFlow Terminal / v0.1</span></footer>
+    <AbsorptionShieldOverlay enabled={poiLimitOverlay && contractType === 'usdt-m'} showWatchBadges={showPoiWatchBadges} candles={candles} visibleStart={effectiveStart} visibleEnd={effectiveEnd} compactMode={compactMode} currentPrice={price} pois={absorptionShield.pois} states={absorptionShield.states} />
   </main>;
 }
 

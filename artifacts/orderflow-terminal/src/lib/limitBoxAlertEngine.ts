@@ -3,7 +3,6 @@ import type {
   LimitAlertTier,
   LimitBoxAlertConfig,
   LimitBoxAlertEvent,
-  LimitBoxAlertQueueItem,
   LimitBoxAlertSnapshot,
   LimitBoxBaselineStats,
   LimitBoxSide,
@@ -20,6 +19,12 @@ const TIER_MULTIPLIERS: Record<LimitAlertSensitivity, number> = {
 };
 
 type TierState = { armed: boolean; lastAlertAt: number };
+type HindiSpeechQueueItem = {
+  id: string;
+  text: string;
+  fallbackText?: string;
+  pitch: number;
+};
 type BoxState = {
   samples: number[];
   previousValue: number | null;
@@ -217,7 +222,7 @@ export class LimitBoxAlertEngine {
 }
 
 export class HindiSpeechQueue {
-  private queue: LimitBoxAlertQueueItem[] = [];
+  private queue: HindiSpeechQueueItem[] = [];
   private speaking = false;
   private disposed = false;
   private statusListener?: (message: string | null) => void;
@@ -227,12 +232,25 @@ export class HindiSpeechQueue {
   }
 
   enqueue(event: LimitBoxAlertEvent): void {
+    this.enqueueSpeech({
+      id: event.id,
+      text: buildHindiAlertText(event),
+      fallbackText: buildEnglishFallbackAlertText(event),
+      pitch: 1.08,
+    });
+  }
+
+  enqueueText(id: string, text: string): void {
+    this.enqueueSpeech({ id, text, pitch: 1.16 });
+  }
+
+  private enqueueSpeech(item: HindiSpeechQueueItem): void {
     if (this.disposed) return;
     if (typeof window === 'undefined' || !('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
       this.statusListener?.('Speech synthesis is unavailable in this browser.');
       return;
     }
-    this.queue.push({ id: event.id, text: buildHindiAlertText(event), event });
+    this.queue.push(item);
     this.speakNext();
   }
 
@@ -255,17 +273,23 @@ export class HindiSpeechQueue {
 
     const voices = window.speechSynthesis.getVoices();
     const hindiVoices = voices.filter((voice) => voice.lang.toLowerCase().startsWith('hi'));
-    const femaleHindiVoice = hindiVoices.find((voice) => /female|kalpana|heera|swara/i.test(voice.name));
+    const femaleHindiVoice = hindiVoices.find((voice) => /female|kalpana|heera|swara|priya|neerja/i.test(voice.name));
     const hindiVoice = femaleHindiVoice ?? hindiVoices[0];
     const fallbackVoice = voices.find((voice) => voice.default) ?? voices[0];
+    const femaleSystemVoice = voices.find((voice) =>
+      /female|aria|jenny|zira|samantha|victoria|susan|ava/i.test(voice.name),
+    );
     const utterance = new SpeechSynthesisUtterance(
-      hindiVoice ? item.text : buildEnglishFallbackAlertText(item.event),
+      hindiVoice ? item.text : item.fallbackText ?? item.text,
     );
     if (hindiVoice) utterance.voice = hindiVoice;
-    else if (fallbackVoice) utterance.voice = fallbackVoice;
-    utterance.lang = hindiVoice?.lang ?? fallbackVoice?.lang ?? 'en-US';
+    else if (!item.fallbackText && femaleSystemVoice) utterance.voice = femaleSystemVoice;
+    else if (item.fallbackText && fallbackVoice) utterance.voice = fallbackVoice;
+    utterance.lang =
+      hindiVoice?.lang ??
+      (item.fallbackText ? fallbackVoice?.lang ?? 'en-US' : 'hi-IN');
     utterance.rate = 0.92;
-    utterance.pitch = 1.08;
+    utterance.pitch = item.pitch;
     utterance.onend = () => this.finishSpeech();
     utterance.onerror = () => {
       this.statusListener?.('Hindi voice playback failed; check browser speech settings.');
@@ -275,7 +299,18 @@ export class HindiSpeechQueue {
     this.speaking = true;
     try {
       window.speechSynthesis.speak(utterance);
-      this.statusListener?.(hindiVoice ? null : 'Hindi voice not found; speaking clearly in the browser default voice.');
+      const status = item.fallbackText
+        ? hindiVoice
+          ? null
+          : 'Hindi voice not found; speaking clearly in the browser default voice.'
+        : femaleHindiVoice
+          ? null
+          : hindiVoice
+            ? 'Female Hindi voice not identified; using the available Hindi voice.'
+            : femaleSystemVoice
+              ? 'Hindi voice unavailable; using a female system voice.'
+              : 'Hindi female voice unavailable; using the default system voice.';
+      this.statusListener?.(status);
     } catch (error) {
       this.statusListener?.(error instanceof Error ? error.message : 'Unable to start voice playback.');
       this.finishSpeech();

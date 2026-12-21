@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { BellRing, ChevronDown } from 'lucide-react';
 import { useLimitBoxAlerts } from '@/hooks/useLimitBoxAlerts';
+import type { AbsorptionState } from '@/hooks/useAbsorptionShield';
+import type { TrapToTriggerSetup } from '@/lib/trapToTrigger';
 import { formatLimitUsd } from '@/lib/limitBoxAlertEngine';
 import type { LimitAlertSensitivity, LimitBoxAlertConfig, LimitBoxValues } from '@/types/limitBoxAlerts';
 
@@ -36,10 +38,15 @@ function BaselineReadout({ label, current, baseline, next, warm }: {
   </div>;
 }
 
-export default function LimitBoxAlertControl({ symbol, getBoxValues }: { symbol: string; getBoxValues: () => LimitBoxValues }) {
+export default function LimitBoxAlertControl({ symbol, getBoxValues, absorptionStates, tradeSetup }: {
+  symbol: string;
+  getBoxValues: () => LimitBoxValues;
+  absorptionStates: ReadonlyMap<string, AbsorptionState>;
+  tradeSetup: TrapToTriggerSetup | null;
+}) {
   const [open, setOpen] = useState(false);
   const [customUsd, setCustomUsd] = useState('');
-  const { config, setConfig, snapshot, speechMessage } = useLimitBoxAlerts(symbol, getBoxValues, open);
+  const { config, setConfig, snapshot, speechMessage, testVoice } = useLimitBoxAlerts(symbol, getBoxValues, open, absorptionStates, tradeSetup);
   const updateManualCustom = () => {
     const value = Number(customUsd);
     if (Number.isFinite(value) && value > 0) setConfig({ manualThresholdUsd: value });
@@ -73,8 +80,9 @@ export default function LimitBoxAlertControl({ symbol, getBoxValues }: { symbol:
       </label>
       <label className="limit-alert-check">
         <input type="checkbox" checked={config.voiceEnabled} onChange={(event) => setConfig({ voiceEnabled: event.target.checked })} />
-        <span>Hindi voice (TTS)</span>
+        <span>Female Hindi voice when available (includes absorption)</span>
       </label>
+      <button className="limit-alert-test-voice" type="button" onClick={testVoice} disabled={!config.voiceEnabled}>TEST VOICE</button>
       <label className="limit-alert-field">
         <span>Mode</span>
         <select value={config.mode} onChange={(event) => setConfig({ mode: event.target.value as LimitBoxAlertConfig['mode'] })}>
@@ -123,7 +131,7 @@ export default function LimitBoxAlertControl({ symbol, getBoxValues }: { symbol:
           : `Baseline warm-up · ${Math.min(snapshot.buy.sampleCount, snapshot.sell.sampleCount)} / ${snapshot.warmupSamplesRequired} samples`}
       </div>
       {speechMessage && <div className="limit-alert-speech-status" role="status">{speechMessage}</div>}
-      <div className="limit-alert-scope">Only the visible chart Buy/Sell Limit box notional is monitored.</div>
+      <div className="limit-alert-scope">Limit alerts monitor chart boxes; voice also announces new confirmed absorption signals.</div>
     </div>}
   </div>;
 }
