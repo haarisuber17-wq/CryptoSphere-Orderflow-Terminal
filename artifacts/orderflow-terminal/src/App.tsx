@@ -1486,7 +1486,7 @@ function AppShell() {
   const { symbols } = usePerpetualSymbols(contractType);
   const currentSymbolInfo = symbols.find((item) => item.symbol === symbol);
   const quoteAsset = currentSymbolInfo?.quoteAsset ?? (contractType === 'usdt-m' ? 'USDT' : 'USD');
-  const { candles, bids, asks, depthChanges, trades, tradeHistory, aggressiveFlow, tradeFeedMode, tradeFeedError, levelExecutions, liquidations, price, change, quoteVolume, status, lastMessageAt, latencyMs, reconnect } = useBinanceMarket(symbol, interval, paused, contractType, currentSymbolInfo?.contractSize ?? null);
+  const { candles, bids, asks, depthChanges, trades, tradeHistory, tradeHistoryStatus, tradeHistoryMessage, aggressiveFlow, tradeFeedMode, tradeFeedError, levelExecutions, liquidations, price, change, quoteVolume, status, lastMessageAt, latencyMs, reconnect } = useBinanceMarket(symbol, interval, paused, contractType, currentSymbolInfo?.contractSize ?? null);
   const publishLimitBoxValues = useCallback((values: { symbol: string; buy: number | null; sell: number | null }) => {
     limitBoxValuesRef.current = values;
   }, []);
@@ -1616,7 +1616,6 @@ function AppShell() {
               symbol={symbol}
               interval={interval}
               contractType={contractType}
-              candles={candles}
               price={price}
               priceTickSize={priceTickSize}
               trades={tradeHistory}
@@ -1685,7 +1684,7 @@ function AppShell() {
               <FlowReadout candles={candles} kind="direction" />
             </Panel>
              <Panel id="footprint-cluster" title="LIVE BID / ASK FOOTPRINT & CLUSTER CHART" hint="Per-price bid-hit and ask-lift volumes aggregated from Binance public aggTrade prints. Price levels without captured trade data remain blank; older candle OHLC is not used to invent clusters.">
-               <FootprintClusterChart symbol={symbol} interval={interval} candles={candles} trades={tradeHistory} feedMode={tradeFeedMode} tickSize={priceTickSize} />
+               <FootprintClusterChart symbol={symbol} interval={interval} candles={candles} trades={tradeHistory} feedMode={tradeFeedMode} tradeHistoryStatus={tradeHistoryStatus} tradeHistoryMessage={tradeHistoryMessage} tickSize={priceTickSize} />
              </Panel>
              <Panel id="market-profile" title="TPO / COMPOSITE / DYNAMIC PROFILE" hint="Time-at-price TPOs, combined session volume and configurable rolling profiles. Values are estimated from available candle OHLC ranges.">
                <MarketProfilePanel candles={candles} symbol={symbol} />

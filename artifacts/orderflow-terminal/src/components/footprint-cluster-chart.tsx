@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Activity, Layers3, Radio, SlidersHorizontal } from 'lucide-react';
-import type { Candle, Trade, TradeFeedMode } from '@/hooks/use-binance-market';
+import type { Candle, Trade, TradeFeedMode, TradeHistoryStatus } from '@/hooks/use-binance-market';
 
 type Props = {
   symbol: string;
@@ -8,6 +8,8 @@ type Props = {
   candles: Candle[];
   trades: Trade[];
   feedMode: TradeFeedMode;
+  tradeHistoryStatus: TradeHistoryStatus;
+  tradeHistoryMessage: string | null;
   tickSize?: number | null;
 };
 
@@ -47,7 +49,7 @@ function feedLabel(mode: TradeFeedMode) {
   return 'WAITING FOR AGGTRADES';
 }
 
-export default function FootprintClusterChart({ symbol, interval, candles, trades, feedMode, tickSize }: Props) {
+export default function FootprintClusterChart({ symbol, interval, candles, trades, feedMode, tradeHistoryStatus, tradeHistoryMessage, tickSize }: Props) {
   const [barCount, setBarCount] = useState(12);
   const [ticksPerRow, setTicksPerRow] = useState(1);
   const bars = useMemo(() => candles.slice(-barCount), [barCount, candles]);
@@ -136,7 +138,7 @@ export default function FootprintClusterChart({ symbol, interval, candles, trade
     </div>
 
     <div className="footprint-toolbar">
-      <div className="footprint-toolbar-label"><Layers3 size={13} /><span>PRICE-LEVEL CLUSTERS</span><small>{trades.length.toLocaleString()} prints buffered</small></div>
+      <div className="footprint-toolbar-label"><Layers3 size={13} /><span>PRICE-LEVEL CLUSTERS</span><small>{trades.length.toLocaleString()} aggTrades · {tradeHistoryStatus === 'loading' ? 'history loading' : tradeHistoryStatus === 'complete' ? 'recent history loaded' : tradeHistoryStatus === 'partial' ? 'partial history' : 'history unavailable'}</small></div>
       <div className="footprint-controls">
         <label><SlidersHorizontal size={12} /><span>Ticks / row</span>
           <select value={ticksPerRow} onChange={(event) => setTicksPerRow(Number(event.target.value))} aria-label="Ticks per cluster row">
@@ -209,6 +211,12 @@ export default function FootprintClusterChart({ symbol, interval, candles, trade
       <span><i className="ask-swatch" /> ASK LIFT <small>aggressive buy</small></span>
       <span className="footprint-legend-note">Rows group at least {actualTickGrouping ?? 'auto'} tick{actualTickGrouping === 1 ? '' : 's'} · {availableBars}/{bars.length} candles have captured trades</span>
     </div>
-    <div className="footprint-disclaimer">Binance’s live aggTrade buffer is limited to 2,000 prints. Older candles without captured trade-by-price data are marked unavailable; they are not backfilled from OHLC volume.</div>
+    <div className={`footprint-disclaimer history-${tradeHistoryStatus}`}>{tradeHistoryMessage ?? (tradeHistoryStatus === 'loading'
+      ? 'Loading real Binance aggTrades for the most recent 16 candles. Uncaptured price levels remain blank; no OHLC volume is substituted.'
+      : tradeHistoryStatus === 'complete'
+        ? 'Recent 16-candle footprint uses Binance aggTrades. Older candles without captured trade-by-price data remain unavailable; candle OHLC is never used to invent clusters.'
+        : tradeHistoryStatus === 'partial'
+          ? 'Historical aggTrade backfill was partial. Only received trade prints are shown; missing price levels are not estimated from OHLC.'
+          : 'Historical trade data is unavailable. Reconnect or retry; no candle-volume estimate is substituted.')}</div>
   </section>;
 }

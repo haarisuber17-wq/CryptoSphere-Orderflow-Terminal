@@ -16,6 +16,7 @@ export type Liquidation = { id: number; price: number; qty: number; notional: nu
 export type MarketStatus = 'connecting' | 'connected' | 'disconnected' | 'paused' | 'error';
 export type ContractType = 'usdt-m' | 'coin-m';
 export type TradeFeedMode = 'waiting' | 'websocket' | 'rest-fallback' | 'error';
+export type TradeHistoryStatus = 'loading' | 'complete' | 'partial' | 'error';
 export type SymbolInfo = { symbol: string; baseAsset: string; quoteAsset: string; contractType: ContractType; volume: number; volumeSpike: number; change: number; lastPrice: number; contractSize?: number | null; priceTickSize?: number | null };
 export type MarketPulse = { openInterest: number | null; fundingRate: number | null; markPrice: number | null; nextFundingTime: number | null; updatedAt: number | null };
 export type OpenInterestMarket = {
@@ -44,6 +45,9 @@ const ENDPOINTS: Record<ContractType, { rest: string; ws: string }> = {
 };
 
 const num = (value: unknown) => Number(value);
+const MAX_TRADE_HISTORY = 20_000;
+const MAX_HISTORICAL_TRADE_PAGES = 20;
+const MAX_AGG_TRADE_RANGE_MS = 60 * 60 * 1_000;
 
 export function useBinanceMarket(symbol: string, interval: string, paused: boolean, contractType: ContractType = 'usdt-m', contractSize: number | null = null) {
   const [candles, setCandles] = useState<Candle[]>([]);
@@ -52,6 +56,8 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
   const [depthChanges, setDepthChanges] = useState<DepthBookChange[]>([]);
   const [trades, setTrades] = useState<Trade[]>([]);
   const [tradeHistory, setTradeHistory] = useState<Trade[]>([]);
+  const [tradeHistoryStatus, setTradeHistoryStatus] = useState<TradeHistoryStatus>('loading');
+  const [tradeHistoryMessage, setTradeHistoryMessage] = useState<string | null>(null);
   const [aggressiveFlow, setAggressiveFlow] = useState<AggressiveTradeFlow>({
     buyNotional: 0,
     sellNotional: 0,
@@ -72,7 +78,6 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
   const [reconnectKey, setReconnectKey] = useState(0);
   const socketRef = useRef<WebSocket | null>(null);
   const depthChangeIdRef = useRef(0);
-  const deltaRef = useRef<Map<number, { buy: number; sell: number; largeBuy: number; largeSell: number }>>(new Map());
   const recentNotionalRef = useRef<number[]>([]);
   const tradeHistoryRef = useRef<Trade[]>([]);
   const levelExecutionMapRef = useRef<Map<string, LevelExecution>>(new Map());
@@ -108,6 +113,7 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
     let tradeRestPollTimer: number | undefined;
     let aggressiveFlowTimer: number | undefined;
     let lastTradeHistoryUiUpdateAt = 0;
+    let tradeHistoryTruncated = false;
     let lastAggTradeSocketAt = 0;
     let websocketConnectedAt: number | null = null;
     let tradeRestCursor: number | null = null;
@@ -203,7 +209,7 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
       tradeUiFlushTimer = undefined;
       const batch = pendingTradeUpdates;
       pendingTradeUpdates = [];
-      if (!batch.length) return;
+      if (cancelled || !batch.length) return;
 
       const candleInterval = intervalMs(interval);
       const changesByTime = new Map<number, { high: number; low: number; close: number; lastTradeTime: number }>();
@@ -219,8 +225,9 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
       }
 
       tradeHistoryRef.current.push(...batch);
-      if (tradeHistoryRef.current.length > 2_000) {
-        tradeHistoryRef.current.splice(0, tradeHistoryRef.current.length - 2_000);
+      if (tradeHistoryRef.current.length > MAX_TRADE_HISTORY) {
+        tradeHistoryTruncated = true;
+        tradeHistoryRef.current.splice(0, tradeHistoryRef.current.length - MAX_TRADE_HISTORY);
       }
       const publishTradeHistory = Date.now() - lastTradeHistoryUiUpdateAt >= 250;
       const tradeHistorySnapshot = publishTradeHistory ? [...tradeHistoryRef.current] : null;
@@ -254,21 +261,7 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
 
           return items.map((candle) => {
             const update = changes.get(candle.time);
-            if (!update) return candle;
-            const flow = deltaRef.current.get(candle.time);
-            if (!flow) return { ...candle, ...update };
-            const delta = flow.buy - flow.sell;
-            const total = flow.buy + flow.sell;
-            return {
-              ...candle,
-              ...update,
-              delta,
-              buyVolume: flow.buy,
-              sellVolume: flow.sell,
-              directionBias: total ? delta / total : candle.directionBias,
-              largeBuyVolume: flow.largeBuy,
-              largeSellVolume: flow.largeSell,
-            };
+            return update ? { ...candle, ...update } : candle;
           });
         });
       });
@@ -284,12 +277,12 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
     };
 
     const enqueueTrade = (id: number, price: number, qty: number, time: number, side: Trade['side']) => {
-      if (![id, price, qty, time].every(Number.isFinite) || price <= 0 || qty <= 0 || seenTradeIds.has(id)) return;
+      if (cancelled || ![id, price, qty, time].every(Number.isFinite) || price <= 0 || qty <= 0 || seenTradeIds.has(id)) return;
       const notional = price * qty;
       if (!Number.isFinite(notional)) return;
       seenTradeIds.add(id);
       seenTradeIdOrder.push(id);
-      if (seenTradeIdOrder.length > 4_000) {
+      if (seenTradeIdOrder.length > 50_000) {
         const oldestId = seenTradeIdOrder.shift();
         if (oldestId != null) seenTradeIds.delete(oldestId);
       }
@@ -310,13 +303,41 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
         : null;
       recentAggressorTrades.push({ time, side, notional: flowNotional });
       updateLevelExecutions(trade);
-      const candleTime = Math.floor(trade.time / intervalMs(interval)) * intervalMs(interval);
-      const current = deltaRef.current.get(candleTime) ?? { buy: 0, sell: 0, largeBuy: 0, largeSell: 0 };
-      current[trade.side === 'buy' ? 'buy' : 'sell'] += trade.qty;
-      if (isLarge) current[trade.side === 'buy' ? 'largeBuy' : 'largeSell'] += trade.qty;
-      deltaRef.current.set(candleTime, current);
       pendingTradeUpdates.push(trade);
       if (tradeUiFlushTimer == null) tradeUiFlushTimer = window.setTimeout(flushTradeUpdates, 33);
+    };
+
+    const enqueueHistoricalTrade = (
+      id: number,
+      price: number,
+      qty: number,
+      time: number,
+      side: Trade['side'],
+    ) => {
+      if (cancelled || ![id, price, qty, time].every(Number.isFinite) || price <= 0 || qty <= 0 || seenTradeIds.has(id)) return;
+      const notional = price * qty;
+      if (!Number.isFinite(notional)) return;
+      seenTradeIds.add(id);
+      seenTradeIdOrder.push(id);
+      if (seenTradeIdOrder.length > 50_000) {
+        const oldestId = seenTradeIdOrder.shift();
+        if (oldestId != null) seenTradeIds.delete(oldestId);
+      }
+      const recent = recentNotionalRef.current;
+      const sorted = [...recent.slice(-40), notional].sort((a, b) => a - b);
+      const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
+      tradeHistoryRef.current.push({
+        id,
+        symbol,
+        price,
+        qty,
+        notional,
+        time,
+        side,
+        isLarge: notional >= Math.max(25_000, median * 6),
+      });
+      if (tradeHistoryRef.current.length > MAX_TRADE_HISTORY) tradeHistoryTruncated = true;
+      tradeRestCursor = Math.max(tradeRestCursor ?? id, id + 1);
     };
 
     const refreshAggressiveFlow = () => {
@@ -362,12 +383,13 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
         const response = await fetch(`${rest}/${apiPrefix}/v1/aggTrades?symbol=${encodeURIComponent(symbol)}${fromId}&limit=1000`, { cache: 'no-store' });
         if (!response.ok) throw new Error(`Binance aggregate-trades REST request failed (${response.status})`);
         const payload = await response.json() as Array<{ a?: unknown; p?: unknown; q?: unknown; T?: unknown; m?: unknown }>;
+        if (cancelled) return;
         for (const item of payload) {
           const id = num(item.a);
           const price = num(item.p);
           const qty = num(item.q);
           const time = num(item.T);
-          if (![id, price, qty, time].every(Number.isFinite)) throw new Error('Binance returned an invalid aggregate-trade record');
+          if (![id, price, qty, time].every(Number.isFinite) || typeof item.m !== 'boolean') throw new Error('Binance returned an invalid aggregate-trade record');
           enqueueTrade(id, price, qty, time, item.m ? 'sell' : 'buy');
           tradeRestCursor = Math.max(tradeRestCursor ?? id, id + 1);
         }
@@ -380,6 +402,92 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
         }
       } finally {
         tradeRestPollInFlight = false;
+      }
+    };
+
+    const loadHistoricalAggTrades = async (startTime: number, endTime: number) => {
+      let pages = 0;
+      let pageLimitReached = false;
+      let received = 0;
+      try {
+        for (let rangeEnd = endTime; rangeEnd >= startTime; ) {
+          const rangeStart = Math.max(startTime, rangeEnd - MAX_AGG_TRADE_RANGE_MS + 1);
+          let fromId: number | null = null;
+          let rangeComplete = false;
+          while (!rangeComplete) {
+            if (cancelled) return;
+            if (pages >= MAX_HISTORICAL_TRADE_PAGES) {
+              pageLimitReached = true;
+              break;
+            }
+            const params = new URLSearchParams({
+              symbol,
+              limit: '1000',
+              ...(fromId == null
+                ? { startTime: String(rangeStart), endTime: String(rangeEnd) }
+                : { fromId: String(fromId), endTime: String(rangeEnd) }),
+            });
+            const response = await fetch(`${rest}/${apiPrefix}/v1/aggTrades?${params}`, { cache: 'no-store' });
+            if (!response.ok) throw new Error(`Binance historical aggTrades request failed (${response.status})`);
+            const payload = await response.json() as Array<{ a?: unknown; p?: unknown; q?: unknown; T?: unknown; m?: unknown }>;
+            if (cancelled) return;
+            if (!Array.isArray(payload)) throw new Error('Binance returned an invalid historical aggTrades response');
+            pages += 1;
+            if (!payload.length) {
+              rangeComplete = true;
+              break;
+            }
+            let lastId: number | null = null;
+            for (const item of payload) {
+              const id = num(item.a);
+              const tradePrice = num(item.p);
+              const qty = num(item.q);
+              const time = num(item.T);
+              if (![id, tradePrice, qty, time].every(Number.isFinite) || typeof item.m !== 'boolean') {
+                throw new Error('Binance returned an invalid historical aggTrade record');
+              }
+              if (time >= startTime && time <= endTime) {
+                enqueueHistoricalTrade(id, tradePrice, qty, time, item.m ? 'sell' : 'buy');
+                received += 1;
+              }
+              lastId = id;
+            }
+            if (payload.length < 1_000) {
+              rangeComplete = true;
+              break;
+            }
+            if (lastId == null || (fromId != null && lastId < fromId)) {
+              throw new Error('Binance historical aggTrades pagination did not advance');
+            }
+            fromId = lastId + 1;
+          }
+          if (pageLimitReached) break;
+          rangeEnd = rangeStart - 1;
+        }
+
+        if (cancelled) return;
+        tradeHistoryRef.current = Array.from(
+          new Map(tradeHistoryRef.current.map((trade) => [trade.id, trade])).values(),
+        )
+          .sort((a, b) => a.time - b.time || a.id - b.id)
+          .slice(-MAX_TRADE_HISTORY);
+        setTradeHistory([...tradeHistoryRef.current]);
+        const incomplete = pageLimitReached || tradeHistoryTruncated;
+        setTradeHistoryStatus(incomplete ? 'partial' : 'complete');
+        setTradeHistoryMessage(incomplete
+          ? pageLimitReached
+            ? `Historical trade paging stopped at ${MAX_HISTORICAL_TRADE_PAGES} requests; some older prints may be missing.`
+            : `The ${MAX_TRADE_HISTORY.toLocaleString()}-print history buffer was reached; some older prints may be missing.`
+          : null);
+      } catch (error) {
+        if (cancelled) return;
+        tradeHistoryRef.current = tradeHistoryRef.current
+          .sort((a, b) => a.time - b.time || a.id - b.id)
+          .slice(-MAX_TRADE_HISTORY);
+        setTradeHistory([...tradeHistoryRef.current]);
+        setTradeHistoryStatus(received > 0 ? 'partial' : 'error');
+        setTradeHistoryMessage(error instanceof Error ? error.message : String(error));
+        console.error('Failed to backfill recent Binance aggregate trades.', error);
       }
     };
 
@@ -497,6 +605,8 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
       setDepthChanges([]);
       setTrades([]);
       setTradeHistory([]);
+      setTradeHistoryStatus('loading');
+      setTradeHistoryMessage(null);
       recentAggressorTrades.length = 0;
       lastAggTradeSocketAt = 0;
       lastAggressiveTradeReceivedAt = 0;
@@ -513,7 +623,6 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
       setChange(null);
       setQuoteVolume(null);
       setLatencyMs(null);
-      deltaRef.current = new Map();
       recentNotionalRef.current = [];
       tradeHistoryRef.current = [];
       levelExecutionMapRef.current = new Map();
@@ -528,6 +637,8 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
         const [klines, ticker, depth] = await Promise.all([klinesResponse.json(), tickerResponse.json(), depthResponse.json()]);
         if (cancelled) return;
         const rawKlines = klines as unknown[][];
+        const historyStartTime = num(rawKlines.slice(-16)[0]?.[0]);
+        const historyEndTime = Date.now() + (serverClockOffsetMs ?? 0);
         const latestCandleTime = num(rawKlines[rawKlines.length - 1]?.[0]);
         levelExecutionCandleRef.current = Number.isFinite(latestCandleTime) ? latestCandleTime : null;
         lastKlineMessageAt = Date.now();
@@ -542,6 +653,12 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
           const isLargeDirectionalBar = volume >= largeVolumeCutoff;
           return { time: num(k[0]), open: num(k[1]), high: num(k[2]), low: num(k[3]), close: num(k[4]), volume, delta, buyVolume, sellVolume, directionBias: volume ? delta / volume : num(k[4]) >= num(k[1]) ? 1 : -1, largeBuyVolume: isLargeDirectionalBar && delta > 0 ? buyVolume : 0, largeSellVolume: isLargeDirectionalBar && delta < 0 ? sellVolume : 0 };
         }));
+        if (Number.isFinite(historyStartTime) && Number.isFinite(historyEndTime) && historyStartTime <= historyEndTime) {
+          void loadHistoricalAggTrades(historyStartTime, historyEndTime);
+        } else {
+          setTradeHistoryStatus('error');
+          setTradeHistoryMessage('Recent candle timestamps are unavailable; historical aggTrades cannot be loaded.');
+        }
         setPrice(num(ticker.lastPrice));
         setChange(num(ticker.priceChangePercent));
         setQuoteVolume(num(ticker.quoteVolume));
@@ -555,8 +672,12 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
          publishDepth();
          const queued = pendingDepthUpdates.splice(0);
          queued.forEach((update) => applyDepthUpdate(update));
-      } catch {
-        if (!cancelled) setStatus('error');
+      } catch (error) {
+        if (!cancelled) {
+          setStatus('error');
+          setTradeHistoryStatus('error');
+          setTradeHistoryMessage(error instanceof Error ? error.message : String(error));
+        }
       }
     };
     let lastKlineMessageAt = Date.now();
@@ -600,7 +721,7 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
         setCandles((items) => {
           const previous = items.find((candle) => candle.time === next.time);
           const merged = previous
-            ? { ...next, delta: previous.delta, buyVolume: previous.buyVolume, sellVolume: previous.sellVolume, directionBias: previous.directionBias, largeBuyVolume: previous.largeBuyVolume, largeSellVolume: previous.largeSellVolume }
+            ? { ...next, largeBuyVolume: previous.largeBuyVolume, largeSellVolume: previous.largeSellVolume }
             : next;
           const last = items[items.length - 1];
           if (last?.time === next.time) return [...items.slice(0, -1), merged];
@@ -662,21 +783,35 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
       } else if (payload.stream.includes('@kline_')) {
         lastKlineMessageAt = receivedAt;
         const k = data.k as Record<string, unknown>;
-        const next: Candle = { time: num(k.t), open: num(k.o), high: num(k.h), low: num(k.l), close: num(k.c), volume: num(k.v), delta: 0, buyVolume: 0, sellVolume: 0, directionBias: num(k.c) >= num(k.o) ? 1 : -1, largeBuyVolume: 0, largeSellVolume: 0 };
+        const volume = num(k.v);
+        const buyVolume = num(k.V);
+        const sellVolume = Math.max(0, volume - buyVolume);
+        const delta = buyVolume - sellVolume;
+        const next: Candle = {
+          time: num(k.t),
+          open: num(k.o),
+          high: num(k.h),
+          low: num(k.l),
+          close: num(k.c),
+          volume,
+          delta,
+          buyVolume,
+          sellVolume,
+          directionBias: volume ? delta / volume : num(k.c) >= num(k.o) ? 1 : -1,
+          largeBuyVolume: 0,
+          largeSellVolume: 0,
+        };
         if (levelExecutionCandleRef.current !== next.time) {
           levelExecutionCandleRef.current = next.time;
           levelExecutionMapRef.current = new Map();
           setLevelExecutions([]);
         }
-        const flow = deltaRef.current.get(next.time);
-        if (flow) {
-          const delta = flow.buy - flow.sell;
-          Object.assign(next, { delta, buyVolume: flow.buy, sellVolume: flow.sell, directionBias: flow.buy + flow.sell ? delta / (flow.buy + flow.sell) : next.directionBias, largeBuyVolume: flow.largeBuy, largeSellVolume: flow.largeSell });
-        }
         setPrice(next.close);
         setCandles((items) => {
           const previous = items.find((item) => item.time === next.time);
-          const merged = flow || !previous ? next : { ...next, delta: previous.delta, buyVolume: previous.buyVolume, sellVolume: previous.sellVolume, directionBias: previous.directionBias, largeBuyVolume: previous.largeBuyVolume, largeSellVolume: previous.largeSellVolume };
+          const merged = previous
+            ? { ...next, largeBuyVolume: previous.largeBuyVolume, largeSellVolume: previous.largeSellVolume }
+            : next;
            return items.length && items[items.length - 1].time === next.time ? [...items.slice(0, -1), merged] : [...items, merged].slice(-1000);
         });
        } else if (payload.stream.endsWith('@forceOrder')) {
@@ -711,7 +846,7 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
      };
    }, [contractSize, contractType, symbol, interval, paused, reconnectKey]);
 
-  return { candles, bids, asks, depthChanges, trades, tradeHistory, aggressiveFlow, tradeFeedMode, tradeFeedError, levelExecutions, liquidations, price, change, quoteVolume, status: paused ? 'paused' as MarketStatus : status, lastMessageAt, latencyMs, reconnect };
+  return { candles, bids, asks, depthChanges, trades, tradeHistory, tradeHistoryStatus, tradeHistoryMessage, aggressiveFlow, tradeFeedMode, tradeFeedError, levelExecutions, liquidations, price, change, quoteVolume, status: paused ? 'paused' as MarketStatus : status, lastMessageAt, latencyMs, reconnect };
 }
 
 function intervalMs(interval: string) {

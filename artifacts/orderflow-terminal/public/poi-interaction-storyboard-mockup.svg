@@ -1,0 +1,272 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100vw" height="100vh" viewBox="0 0 1600 1000" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="120" y1="0" x2="1500" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#07111D"/><stop offset=".55" stop-color="#0B1421"/><stop offset="1" stop-color="#111526"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#121F2D"/><stop offset="1" stop-color="#0C1521"/>
+    </linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#74FFD0"/><stop offset="1" stop-color="#10AA79"/>
+    </linearGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#FF8192"/><stop offset="1" stop-color="#C13C5F"/>
+    </linearGradient>
+    <linearGradient id="brickTop" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#FF9DA9"/><stop offset="1" stop-color="#CC5971"/>
+    </linearGradient>
+    <linearGradient id="brickFace" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#E46078"/><stop offset="1" stop-color="#8D2E4C"/>
+    </linearGradient>
+    <linearGradient id="brickSide" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#83334C"/><stop offset="1" stop-color="#3C2035"/>
+    </linearGradient>
+    <radialGradient id="hit">
+      <stop stop-color="#FFF1C7" stop-opacity=".85"/><stop offset=".3" stop-color="#FFC178" stop-opacity=".5"/><stop offset="1" stop-color="#FF637C" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#02060D" flood-opacity=".56"/>
+    </filter>
+    <filter id="glow" x="-100%" y="-100%" width="300%" height="300%">
+      <feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0V48" stroke="#90A8C0" stroke-opacity=".045" stroke-width="1"/>
+    </pattern>
+    <pattern id="miniGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" stroke="#8EA6BA" stroke-opacity=".07" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#bg)"/>
+  <rect width="1600" height="1000" fill="url(#grid)"/>
+  <circle cx="840" cy="480" r="510" fill="#19C99D" fill-opacity=".028"/>
+  <g filter="url(#shadow)">
+    <rect x="32" y="28" width="1536" height="944" rx="24" fill="#0B1320" stroke="#26384A"/>
+    <path d="M56 29H1544C1557.25 29 1568 39.7452 1568 53V104H32V53C32 39.7452 42.7452 29 56 29Z" fill="#101B29"/>
+    <path d="M32 104H1568" stroke="#304254" stroke-opacity=".7"/>
+  </g>
+  <g font-family="Inter, Segoe UI, Arial, sans-serif">
+    <rect x="58" y="50" width="34" height="34" rx="10" fill="#102B2D" stroke="#31E0AC" stroke-opacity=".5"/>
+    <path d="M75 57L83 67L75 77L67 67L75 57Z" stroke="#50F2BE" stroke-width="2"/>
+    <circle cx="75" cy="67" r="2.5" fill="#50F2BE"/>
+    <text x="104" y="65" fill="#F2F7FC" font-size="16" font-weight="700" letter-spacing="1.2">CRYPTOSPHERE</text>
+    <text x="104" y="82" fill="#668198" font-size="9" font-weight="600" letter-spacing="2.1">ORDERFLOW TERMINAL</text>
+    <path d="M300 48V84" stroke="#2B3C4C"/>
+    <text x="324" y="67" fill="#DDE8F0" font-size="12" font-weight="600">POI INTERACTION PLAYBACK</text>
+    <text x="324" y="82" fill="#687F94" font-size="9" letter-spacing="1.2">STEP-BY-STEP · TAPE + DEPTH</text>
+    <rect x="1324" y="49" width="92" height="27" rx="13.5" fill="#102D29" stroke="#1B765E"/>
+    <circle cx="1342" cy="62.5" r="4" fill="#43E8AF" filter="url(#glow)"/>
+    <text x="1353" y="66" fill="#6DEBC0" font-size="10" font-weight="700" letter-spacing="1">LIVE TAPE</text>
+    <rect x="1428" y="49" width="108" height="27" rx="7" fill="#172333" stroke="#304254"/>
+    <text x="1482" y="66" fill="#B9C9D7" font-size="10" text-anchor="middle" font-weight="600">BTCUSDT</text>
+
+    <text x="58" y="145" fill="#F2F7FC" font-size="25" font-weight="700">What Happens at the Wall?</text>
+    <text x="58" y="166" fill="#8297AA" font-size="11">A clear, replayable sequence of aggressive buyers meeting a resting sell wall at resistance</text>
+    <rect x="1284" y="122" width="252" height="38" rx="9" fill="#261D29" stroke="#684050"/>
+    <circle cx="1303" cy="141" r="5" fill="#FF7187"/>
+    <text x="1318" y="145" fill="#FFB2BD" font-size="10" font-weight="700" letter-spacing=".8">RESISTANCE · SELL LIMITS</text>
+
+    <rect x="58" y="184" width="1480" height="51" rx="11" fill="#0E1926" stroke="#26394A"/>
+    <text x="78" y="205" fill="#8297AA" font-size="8" font-weight="700" letter-spacing="1.2">POI</text>
+    <text x="78" y="224" fill="#F4F7FA" font-size="15" font-weight="700">67,520.00</text>
+    <path d="M192 194V225" stroke="#2B3B49"/>
+    <text x="212" y="205" fill="#8297AA" font-size="8" font-weight="700" letter-spacing="1.2">STARTING SELL WALL</text>
+    <text x="212" y="224" fill="#FFB5BE" font-size="15" font-weight="700">842 BTC</text>
+    <path d="M376 194V225" stroke="#2B3B49"/>
+    <text x="396" y="205" fill="#8297AA" font-size="8" font-weight="700" letter-spacing="1.2">AGGRESSIVE BUY FLOW</text>
+    <text x="396" y="224" fill="#73EBC0" font-size="15" font-weight="700">+445 BTC</text>
+    <path d="M574 194V225" stroke="#2B3B49"/>
+    <text x="594" y="205" fill="#8297AA" font-size="8" font-weight="700" letter-spacing="1.2">PRICE TRAVEL</text>
+    <text x="594" y="224" fill="#F1F6FA" font-size="15" font-weight="700">+0 TICKS</text>
+    <rect x="1331" y="196" width="184" height="27" rx="13.5" fill="#302228" stroke="#73404F"/>
+    <circle cx="1348" cy="209.5" r="4" fill="#FF7588"/>
+    <text x="1360" y="213" fill="#FFB3BC" font-size="9" font-weight="700">SAMPLE PLAYBACK · 12 SEC</text>
+
+    <text x="58" y="270" fill="#DDE8EF" font-size="12" font-weight="700">THE SEQUENCE</text>
+    <text x="1536" y="270" fill="#73899B" font-size="9" text-anchor="end">FOLLOW THE BUY FLOW → WATCH THE WALL → READ THE PRICE RESPONSE</text>
+
+    <g>
+      <rect x="58" y="287" width="350" height="422" rx="14" fill="url(#panel)" stroke="#2A3B4B"/>
+      <rect x="58" y="287" width="350" height="4" rx="2" fill="#5ACFE0"/>
+      <circle cx="84" cy="316" r="14" fill="#18323C" stroke="#3A7884"/>
+      <text x="84" y="320" fill="#91EDF3" font-size="10" font-weight="800" text-anchor="middle">01</text>
+      <text x="108" y="314" fill="#E4EDF2" font-size="11" font-weight="800">APPROACH</text>
+      <text x="108" y="329" fill="#8195A7" font-size="8">Price moves toward resistance</text>
+      <rect x="76" y="346" width="314" height="213" rx="9" fill="#0A1621"/>
+      <rect x="76" y="346" width="314" height="213" rx="9" fill="url(#miniGrid)"/>
+      <path d="M92 495H375" stroke="#FF7C8D" stroke-opacity=".76" stroke-dasharray="5 4"/>
+      <text x="94" y="488" fill="#F59BA6" font-size="7" font-weight="700">RESISTANCE 67,520</text>
+      <path d="M105 534L149 523L193 497L231 484L273 467" stroke="#54E8B6" stroke-opacity=".2" stroke-width="12" stroke-linecap="round"/>
+      <path d="M105 534L149 523L193 497L231 484L273 467" stroke="#66EABD" stroke-width="2"/>
+      <circle cx="105" cy="534" r="4" fill="#71F4C8"/><circle cx="149" cy="523" r="4" fill="#71F4C8"/>
+      <circle cx="193" cy="497" r="4" fill="#71F4C8"/><circle cx="231" cy="484" r="4" fill="#71F4C8"/>
+      <path d="M268 461L278 467L267 472" stroke="#A8FFDE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M317 426L339 414L361 426V486L339 498L317 486V426Z" fill="url(#brickFace)" stroke="#FF8C9C" stroke-opacity=".8"/>
+      <path d="M339 414L361 426L375 418L353 406L339 414Z" fill="url(#brickTop)"/>
+      <path d="M361 426L375 418V478L361 486V426Z" fill="url(#brickSide)"/>
+      <path d="M317 446L339 434L361 446M317 466L339 454L361 466" stroke="#FFD0D2" stroke-opacity=".35"/>
+      <rect x="269" y="393" width="112" height="22" rx="5" fill="#302129" stroke="#74404E"/>
+      <text x="325" y="408" fill="#FFB1BA" font-size="8" text-anchor="middle" font-weight="700">SELL WALL · 842 BTC</text>
+      <rect x="92" y="518" width="111" height="22" rx="5" fill="#16352E" stroke="#34715B"/>
+      <text x="147" y="533" fill="#8BEAC3" font-size="8" text-anchor="middle" font-weight="700">BUY FLOW +96 BTC</text>
+      <path d="M203 529L231 505" stroke="#4E927D"/>
+      <text x="78" y="581" fill="#8297A9" font-size="8" font-weight="700">MARKET BUYERS CLIMB</text>
+      <text x="78" y="597" fill="#5E7488" font-size="8">Small buy trades lift asks as price approaches the POI.</text>
+      <rect x="76" y="621" width="314" height="65" rx="8" fill="#101C28" stroke="#263848"/>
+      <text x="92" y="642" fill="#8297A9" font-size="8" font-weight="700" letter-spacing=".8">WHAT TO WATCH</text>
+      <text x="92" y="661" fill="#D7E2E9" font-size="10" font-weight="600">Are buyers reaching the wall?</text>
+      <text x="92" y="676" fill="#748A9D" font-size="8">Price ↑ · aggressive buy volume ↑</text>
+    </g>
+
+    <path d="M412 494H429" stroke="#536A7B" stroke-width="2"/>
+    <path d="M425 489L431 494L425 499" stroke="#8AA1B3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <g>
+      <rect x="432" y="287" width="350" height="422" rx="14" fill="url(#panel)" stroke="#2A3B4B"/>
+      <rect x="432" y="287" width="350" height="4" rx="2" fill="#FFB878"/>
+      <circle cx="458" cy="316" r="14" fill="#382C21" stroke="#8D6845"/>
+      <text x="458" y="320" fill="#FFD29A" font-size="10" font-weight="800" text-anchor="middle">02</text>
+      <text x="482" y="314" fill="#E4EDF2" font-size="11" font-weight="800">IMPACT</text>
+      <text x="482" y="329" fill="#8195A7" font-size="8">Buyers lift into resting sell limits</text>
+      <rect x="450" y="346" width="314" height="213" rx="9" fill="#0A1621"/>
+      <rect x="450" y="346" width="314" height="213" rx="9" fill="url(#miniGrid)"/>
+      <path d="M466 495H749" stroke="#FF7C8D" stroke-opacity=".76" stroke-dasharray="5 4"/>
+      <text x="468" y="488" fill="#F59BA6" font-size="7" font-weight="700">RESISTANCE 67,520</text>
+      <path d="M471 536L510 522L547 501L576 493L604 493" stroke="#54E8B6" stroke-opacity=".2" stroke-width="12" stroke-linecap="round"/>
+      <path d="M471 536L510 522L547 501L576 493L604 493" stroke="#66EABD" stroke-width="2"/>
+      <path d="M597 487L608 493L597 499" stroke="#A8FFDE" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="614" cy="493" r="35" fill="url(#hit)"/>
+      <circle cx="614" cy="493" r="18" stroke="#FFD994" stroke-width="1.5"/>
+      <circle cx="614" cy="493" r="5" fill="#FFF2C4" filter="url(#glow)"/>
+      <path d="M603 481L596 473M626 484L634 476M628 501L637 505M601 504L594 511" stroke="#FFD994" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M650 426L672 414L694 426V486L672 498L650 486V426Z" fill="url(#brickFace)" stroke="#FF8C9C" stroke-opacity=".8"/>
+      <path d="M672 414L694 426L708 418L686 406L672 414Z" fill="url(#brickTop)"/>
+      <path d="M694 426L708 418V478L694 486V426Z" fill="url(#brickSide)"/>
+      <path d="M650 446L672 434L694 446M650 466L672 454L694 466" stroke="#FFD0D2" stroke-opacity=".35"/>
+      <rect x="603" y="393" width="135" height="22" rx="5" fill="#302129" stroke="#74404E"/>
+      <text x="670" y="408" fill="#FFB1BA" font-size="8" text-anchor="middle" font-weight="700">842 BTC → 610 BTC</text>
+      <rect x="468" y="518" width="123" height="22" rx="5" fill="#16352E" stroke="#34715B"/>
+      <text x="529" y="533" fill="#8BEAC3" font-size="8" text-anchor="middle" font-weight="700">BUYERS +232 BTC</text>
+      <path d="M591 529L605 508" stroke="#4E927D"/>
+      <text x="452" y="581" fill="#8297A9" font-size="8" font-weight="700">RESTING ASK SIZE IS CONSUMED</text>
+      <text x="452" y="597" fill="#5E7488" font-size="8">Aggressive buys execute against the visible sell wall.</text>
+      <rect x="450" y="621" width="314" height="65" rx="8" fill="#101C28" stroke="#263848"/>
+      <text x="466" y="642" fill="#8297A9" font-size="8" font-weight="700" letter-spacing=".8">WHAT TO WATCH</text>
+      <text x="466" y="661" fill="#D7E2E9" font-size="10" font-weight="600">Does visible ask depth shrink?</text>
+      <text x="466" y="676" fill="#748A9D" font-size="8">Buy volume ↑ · resting wall ↓</text>
+    </g>
+
+    <path d="M786 494H803" stroke="#536A7B" stroke-width="2"/>
+    <path d="M799 489L805 494L799 499" stroke="#8AA1B3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <g>
+      <rect x="806" y="287" width="350" height="422" rx="14" fill="url(#panel)" stroke="#2A3B4B"/>
+      <rect x="806" y="287" width="350" height="4" rx="2" fill="#B996FF"/>
+      <circle cx="832" cy="316" r="14" fill="#28243A" stroke="#65558C"/>
+      <text x="832" y="320" fill="#D2C2FF" font-size="10" font-weight="800" text-anchor="middle">03</text>
+      <text x="856" y="314" fill="#E4EDF2" font-size="11" font-weight="800">REFILL / RELOAD</text>
+      <text x="856" y="329" fill="#8195A7" font-size="8">New limits appear while buyers continue</text>
+      <rect x="824" y="346" width="314" height="213" rx="9" fill="#0A1621"/>
+      <rect x="824" y="346" width="314" height="213" rx="9" fill="url(#miniGrid)"/>
+      <path d="M840 495H1123" stroke="#FF7C8D" stroke-opacity=".76" stroke-dasharray="5 4"/>
+      <text x="842" y="488" fill="#F59BA6" font-size="7" font-weight="700">RESISTANCE 67,520</text>
+      <path d="M846 534L890 520L934 499L971 493L1001 493" stroke="#54E8B6" stroke-opacity=".2" stroke-width="12" stroke-linecap="round"/>
+      <path d="M846 534L890 520L934 499L971 493L1001 493" stroke="#66EABD" stroke-width="2"/>
+      <path d="M994 487L1005 493L994 499" stroke="#A8FFDE" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="1010" cy="493" r="29" fill="url(#hit)"/>
+      <circle cx="1010" cy="493" r="14" stroke="#FFD994" stroke-width="1.3"/>
+      <circle cx="1010" cy="493" r="4" fill="#FFF2C4" filter="url(#glow)"/>
+      <path d="M1044 451L1066 439L1088 451V486L1066 498L1044 486V451Z" fill="url(#brickFace)" stroke="#FF8C9C" stroke-opacity=".8"/>
+      <path d="M1066 439L1088 451L1102 443L1080 431L1066 439Z" fill="url(#brickTop)"/>
+      <path d="M1088 451L1102 443V478L1088 486V451Z" fill="url(#brickSide)"/>
+      <path d="M1044 467L1066 455L1088 467" stroke="#FFD0D2" stroke-opacity=".35"/>
+      <rect x="1016" y="393" width="106" height="22" rx="5" fill="#2C2634" stroke="#66548A"/>
+      <text x="1069" y="408" fill="#CBB8FF" font-size="8" text-anchor="middle" font-weight="700">+85 BTC REFILLED</text>
+      <rect x="842" y="518" width="131" height="22" rx="5" fill="#16352E" stroke="#34715B"/>
+      <text x="907" y="533" fill="#8BEAC3" font-size="8" text-anchor="middle" font-weight="700">ASK 695 → 482 BTC</text>
+      <path d="M973 529L1000 509" stroke="#4E927D"/>
+      <text x="826" y="581" fill="#8297A9" font-size="8" font-weight="700">WALL REPLENISHES, THEN DRAINS</text>
+      <text x="826" y="597" fill="#5E7488" font-size="8">Resting liquidity reloads; buyers consume another wave.</text>
+      <rect x="824" y="621" width="314" height="65" rx="8" fill="#101C28" stroke="#263848"/>
+      <text x="840" y="642" fill="#8297A9" font-size="8" font-weight="700" letter-spacing=".8">WHAT TO WATCH</text>
+      <text x="840" y="661" fill="#D7E2E9" font-size="10" font-weight="600">Is the wall refilling or disappearing?</text>
+      <text x="840" y="676" fill="#748A9D" font-size="8">Refill ↑ = supply persists · depletion ↑ = wall weakens</text>
+    </g>
+
+    <path d="M1160 494H1177" stroke="#536A7B" stroke-width="2"/>
+    <path d="M1173 489L1179 494L1173 499" stroke="#8AA1B3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <g>
+      <rect x="1180" y="287" width="356" height="422" rx="14" fill="url(#panel)" stroke="#76434F"/>
+      <rect x="1180" y="287" width="356" height="4" rx="2" fill="#FF788B"/>
+      <circle cx="1206" cy="316" r="14" fill="#38242C" stroke="#874554"/>
+      <text x="1206" y="320" fill="#FFAFBA" font-size="10" font-weight="800" text-anchor="middle">04</text>
+      <text x="1230" y="314" fill="#E4EDF2" font-size="11" font-weight="800">PRICE RESPONSE</text>
+      <text x="1230" y="329" fill="#8195A7" font-size="8">The deciding clue: did price advance?</text>
+      <rect x="1198" y="346" width="320" height="213" rx="9" fill="#0A1621"/>
+      <rect x="1198" y="346" width="320" height="213" rx="9" fill="url(#miniGrid)"/>
+      <path d="M1214 495H1502" stroke="#FF7C8D" stroke-opacity=".76" stroke-dasharray="5 4"/>
+      <text x="1216" y="488" fill="#F59BA6" font-size="7" font-weight="700">RESISTANCE 67,520</text>
+      <path d="M1224 522L1267 512L1308 491L1350 493L1391 493L1434 506L1470 518" stroke="#54E8B6" stroke-opacity=".2" stroke-width="12" stroke-linecap="round"/>
+      <path d="M1224 522L1267 512L1308 491L1350 493L1391 493L1434 506L1470 518" stroke="#69EABD" stroke-width="2.2"/>
+      <circle cx="1308" cy="491" r="4" fill="#80F4C8"/><circle cx="1391" cy="493" r="4" fill="#80F4C8"/>
+      <path d="M1460 511L1471 518L1460 523" stroke="#A8FFDE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1448 433L1470 421L1492 433V476L1470 488L1448 476V433Z" fill="url(#brickFace)" stroke="#FF8C9C" stroke-opacity=".8"/>
+      <path d="M1470 421L1492 433L1506 425L1484 413L1470 421Z" fill="url(#brickTop)"/>
+      <path d="M1492 433L1506 425V468L1492 476V433Z" fill="url(#brickSide)"/>
+      <path d="M1448 454L1470 442L1492 454" stroke="#FFD0D2" stroke-opacity=".35"/>
+      <rect x="1322" y="393" width="180" height="22" rx="5" fill="#39232B" stroke="#78404D"/>
+      <text x="1412" y="408" fill="#FFB1BA" font-size="8" text-anchor="middle" font-weight="700">BUY DELTA +316 · PRICE +0 TICKS</text>
+      <rect x="1216" y="518" width="124" height="22" rx="5" fill="#34232A" stroke="#74404D"/>
+      <text x="1278" y="533" fill="#FFB1BA" font-size="8" text-anchor="middle" font-weight="700">WALL STILL 482 BTC</text>
+      <path d="M1340 529L1372 510" stroke="#8F5661"/>
+      <text x="1200" y="581" fill="#FFB0BA" font-size="8" font-weight="800">ABSORPTION / REJECTION</text>
+      <text x="1200" y="597" fill="#71879A" font-size="8">Buyers trade hard; price cannot get through the POI.</text>
+      <rect x="1198" y="621" width="320" height="65" rx="8" fill="#271D26" stroke="#67404A"/>
+      <text x="1214" y="642" fill="#FFB2BA" font-size="8" font-weight="700" letter-spacing=".8">READ THE COMBINATION</text>
+      <text x="1214" y="661" fill="#F3E8E9" font-size="10" font-weight="700">Buy delta ↑ · wall remains · price flat</text>
+      <text x="1214" y="676" fill="#B28B94" font-size="8">Selling liquidity is absorbing aggressive buyers.</text>
+    </g>
+
+    <rect x="58" y="732" width="1480" height="70" rx="12" fill="#111C28" stroke="#2A3B4A"/>
+    <text x="80" y="758" fill="#DCE6ED" font-size="10" font-weight="800">THE SIMPLE RULE</text>
+    <rect x="255" y="746" width="242" height="41" rx="8" fill="#18332D" stroke="#2F6A54"/>
+    <text x="376" y="763" fill="#8AEAC1" font-size="9" text-anchor="middle" font-weight="700">BUYERS AGGRESSIVE</text>
+    <text x="376" y="778" fill="#9CB5AE" font-size="8" text-anchor="middle">positive delta / lifting asks</text>
+    <text x="514" y="772" fill="#8B9EAE" font-size="18" text-anchor="middle">+</text>
+    <rect x="531" y="746" width="242" height="41" rx="8" fill="#34232A" stroke="#70404B"/>
+    <text x="652" y="763" fill="#FFB0BA" font-size="9" text-anchor="middle" font-weight="700">SELL WALL HOLDS / REFILLS</text>
+    <text x="652" y="778" fill="#B7999F" font-size="8" text-anchor="middle">resting ask liquidity persists</text>
+    <text x="790" y="772" fill="#8B9EAE" font-size="18" text-anchor="middle">+</text>
+    <rect x="807" y="746" width="213" height="41" rx="8" fill="#24232A" stroke="#574A50"/>
+    <text x="913" y="763" fill="#D8C6C9" font-size="9" text-anchor="middle" font-weight="700">PRICE DOES NOT ADVANCE</text>
+    <text x="913" y="778" fill="#A49397" font-size="8" text-anchor="middle">no progress through resistance</text>
+    <path d="M1034 766H1083" stroke="#8397A6" stroke-width="1.5"/>
+    <path d="M1078 761L1084 766L1078 771" stroke="#A3B5C2" stroke-width="1.5"/>
+    <rect x="1095" y="746" width="414" height="41" rx="8" fill="#2D2027" stroke="#72404D"/>
+    <circle cx="1115" cy="766.5" r="5" fill="#FF8795"/>
+    <text x="1130" y="763" fill="#FFB1BA" font-size="10" font-weight="800">LIKELY ABSORPTION</text>
+    <text x="1130" y="778" fill="#B79AA0" font-size="8">Evidence aligns; still a probabilistic read, not certainty.</text>
+
+    <rect x="58" y="820" width="1480" height="94" rx="12" fill="url(#panel)" stroke="#26384A"/>
+    <text x="80" y="846" fill="#DDE8EF" font-size="10" font-weight="800">IF THE SELL WALL FINALLY GIVES WAY...</text>
+    <text x="1515" y="846" fill="#71879A" font-size="8" text-anchor="end">MIRROR THE SAME SEQUENCE AT SUPPORT: AGGRESSIVE SELLS vs RESTING BUY WALL</text>
+    <rect x="80" y="861" width="1408" height="35" rx="7" fill="#10231F" stroke="#2B5B49"/>
+    <circle cx="100" cy="878.5" r="5" fill="#52E5B1"/>
+    <text x="116" y="882" fill="#91EBC6" font-size="9" font-weight="700">ASK DEPTH DRAINS</text>
+    <path d="M245 878H287" stroke="#638B7A" stroke-width="1.5"/><path d="M282 873L288 878L282 883" stroke="#8AB6A0" stroke-width="1.5"/>
+    <text x="305" y="882" fill="#B4C7C0" font-size="9">refills fade</text>
+    <path d="M402 878H444" stroke="#638B7A" stroke-width="1.5"/><path d="M439 873L445 878L439 883" stroke="#8AB6A0" stroke-width="1.5"/>
+    <text x="462" y="882" fill="#B4C7C0" font-size="9">buyers keep lifting</text>
+    <path d="M580 878H622" stroke="#638B7A" stroke-width="1.5"/><path d="M617 873L623 878L617 883" stroke="#8AB6A0" stroke-width="1.5"/>
+    <text x="640" y="882" fill="#B4C7C0" font-size="9">price accepts above POI</text>
+    <path d="M800 878H842" stroke="#638B7A" stroke-width="1.5"/><path d="M837 873L843 878L837 883" stroke="#8AB6A0" stroke-width="1.5"/>
+    <rect x="862" y="867" width="244" height="23" rx="11.5" fill="#183A2F" stroke="#34745A"/>
+    <text x="984" y="882" fill="#8DEBC2" font-size="9" text-anchor="middle" font-weight="800">BREAKOUT / ACCEPTANCE</text>
+    <text x="1132" y="882" fill="#728A9B" font-size="8">Support scenario: invert buyer/seller colors and wall direction.</text>
+
+    <path d="M58 931H1536" stroke="#273746"/>
+    <text x="58" y="951" fill="#63798C" font-size="8" font-weight="600" letter-spacing="1.2">POI INTERACTION PLAYBACK · SEQUENTIAL EXPLANATION CONCEPT</text>
+    <text x="1536" y="951" fill="#63798C" font-size="8" text-anchor="end">SAMPLE VALUES · WALL/ABSORPTION INFERRED FROM AGGREGATED TAPE + DEPTH</text>
+  </g>
+</svg>
