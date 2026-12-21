@@ -967,23 +967,26 @@ function PoiLimitAmount({ side, target, y, chartWidth, rightPad, visible, aggres
   const isBuy = side === 'bid';
   const aggressiveSide = isBuy ? 'sell' : 'buy';
   const aggressiveAmount = isBuy ? aggressiveFlow.sellNotional : aggressiveFlow.buyNotional;
-  const aggressiveAge = aggressiveFlow.lastWebsocketTradeAt == null
+  const aggressiveAge = aggressiveFlow.lastAggressiveTradeAt == null
     ? Number.POSITIVE_INFINITY
-    : Date.now() - aggressiveFlow.lastWebsocketTradeAt;
+    : Date.now() - aggressiveFlow.lastAggressiveTradeAt;
   const websocketSessionAge = aggressiveFlow.websocketConnectedAt == null
     ? Number.NEGATIVE_INFINITY
     : Date.now() - aggressiveFlow.websocketConnectedAt;
-  const aggressiveIsLive = aggressiveFlow.notionalAvailable &&
-    tradeFeedMode === 'websocket' &&
-    websocketSessionAge >= 5_000 &&
-    aggressiveAge >= 0 &&
-    aggressiveAge <= 5_000;
+  const aggressiveIsLive = aggressiveFlow.notionalAvailable && (
+    tradeFeedMode === 'rest-fallback'
+      ? aggressiveAge >= 0 && aggressiveAge <= 12_000
+      : tradeFeedMode === 'websocket'
+        && websocketSessionAge >= 5_000
+        && aggressiveAge >= 0
+        && aggressiveAge <= 5_000
+  );
   const aggressiveStatus = !aggressiveFlow.notionalAvailable
     ? 'NO SIZE'
     : aggressiveIsLive
       ? formatAggressiveUsd(aggressiveAmount)
       : tradeFeedMode === 'rest-fallback'
-        ? 'REST ONLY'
+        ? 'REST STALE'
         : tradeFeedMode === 'error'
           ? 'NO FEED'
           : tradeFeedMode === 'websocket'

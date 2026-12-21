@@ -7,7 +7,7 @@ export type Trade = { id: number; symbol: string; price: number; qty: number; no
 export type AggressiveTradeFlow = {
   buyNotional: number;
   sellNotional: number;
-  lastWebsocketTradeAt: number | null;
+  lastAggressiveTradeAt: number | null;
   websocketConnectedAt: number | null;
   notionalAvailable: boolean;
 };
@@ -55,7 +55,7 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
   const [aggressiveFlow, setAggressiveFlow] = useState<AggressiveTradeFlow>({
     buyNotional: 0,
     sellNotional: 0,
-    lastWebsocketTradeAt: null,
+    lastAggressiveTradeAt: null,
     websocketConnectedAt: null,
     notionalAvailable: contractType !== 'coin-m' || (contractSize != null && Number.isFinite(contractSize) && contractSize > 0),
   });
@@ -112,6 +112,7 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
     let websocketConnectedAt: number | null = null;
     let tradeRestCursor: number | null = null;
     let tradeRestPollInFlight = false;
+    let lastAggressiveTradeReceivedAt = 0;
     let currentTradeFeedMode: TradeFeedMode = 'waiting';
     let pendingTradeUpdates: Trade[] = [];
     let pendingDepthChanges: DepthBookChange[] = [];
@@ -333,20 +334,20 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
         if (trade.side === 'buy') buyNotional += trade.notional;
         else sellNotional += trade.notional;
       }
-      const lastWebsocketTradeAt = lastAggTradeSocketAt || null;
+      const lastAggressiveTradeAt = lastAggressiveTradeReceivedAt || null;
       const currentWebsocketConnectedAt = websocketConnectedAt;
       const notionalAvailable = contractType !== 'coin-m' || (contractSize != null && Number.isFinite(contractSize) && contractSize > 0);
       setAggressiveFlow((current) =>
         current.buyNotional === buyNotional &&
         current.sellNotional === sellNotional &&
-        current.lastWebsocketTradeAt === lastWebsocketTradeAt &&
+        current.lastAggressiveTradeAt === lastAggressiveTradeAt &&
         current.websocketConnectedAt === currentWebsocketConnectedAt &&
         current.notionalAvailable === notionalAvailable
           ? current
           : {
               buyNotional,
               sellNotional,
-              lastWebsocketTradeAt,
+              lastAggressiveTradeAt,
               websocketConnectedAt: currentWebsocketConnectedAt,
               notionalAvailable,
             },
@@ -370,6 +371,7 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
           enqueueTrade(id, price, qty, time, item.m ? 'sell' : 'buy');
           tradeRestCursor = Math.max(tradeRestCursor ?? id, id + 1);
         }
+        if (payload.length) lastAggressiveTradeReceivedAt = Date.now();
         updateTradeFeedMode(lastAggTradeSocketAt && Date.now() - lastAggTradeSocketAt < 5_000 ? 'websocket' : 'rest-fallback');
       } catch (error) {
         if (!cancelled) {
@@ -497,10 +499,11 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
       setTradeHistory([]);
       recentAggressorTrades.length = 0;
       lastAggTradeSocketAt = 0;
+      lastAggressiveTradeReceivedAt = 0;
       setAggressiveFlow({
         buyNotional: 0,
         sellNotional: 0,
-        lastWebsocketTradeAt: null,
+        lastAggressiveTradeAt: null,
         websocketConnectedAt: null,
         notionalAvailable: contractType !== 'coin-m' || (contractSize != null && Number.isFinite(contractSize) && contractSize > 0),
       });
@@ -651,6 +654,7 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
       }
       if (payload.stream.endsWith('@aggTrade')) {
         lastAggTradeSocketAt = Date.now();
+        lastAggressiveTradeReceivedAt = Date.now();
         updateTradeFeedMode('websocket');
         enqueueTrade(num(data.a), num(data.p), num(data.q), num(data.T), data.m ? 'sell' : 'buy');
        } else if (payload.stream.endsWith('@depth@100ms')) {
