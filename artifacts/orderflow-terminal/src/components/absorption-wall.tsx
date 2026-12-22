@@ -6,6 +6,7 @@ type AbsorptionWallProps = {
   zone: AbsorptionZone;
   price: number | null;
   depthAvailable: boolean;
+  mode: 'live' | 'history';
   liveWall: {
     side: 'bid' | 'ask';
     price: number;
@@ -37,7 +38,7 @@ const formatPercent = (value: number | null) => {
   return `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;
 };
 
-export default function AbsorptionWall({ zone, price, depthAvailable, liveWall }: AbsorptionWallProps) {
+export default function AbsorptionWall({ zone, price, depthAvailable, liveWall, mode }: AbsorptionWallProps) {
   const buyerTrap = zone.direction === 'buyer-trap';
   const wallTone = buyerTrap ? 'sell-wall' : 'buy-wall';
   const fill = zone.attackVolume > 0
@@ -63,18 +64,18 @@ export default function AbsorptionWall({ zone, price, depthAvailable, liveWall }
         <div className="aw-heading">
           <div className="aw-eyebrow">
             <span className="aw-live-dot" aria-hidden="true" />
-             LIVE ABSORPTION ESTIMATE
+            {mode === 'live' ? 'LIVE · CURRENT CANDLE' : 'RECENT / HISTORICAL ZONE'}
             <span className="aw-divider" aria-hidden="true" />
-            {zone.probabilityLabel}
+            {mode === 'live' ? 'PRICE-RESPONSE PROXY' : zone.probabilityLabel}
           </div>
           <h2 id={`absorption-wall-title-${zone.id}`}>
             {buyerTrap ? 'BUYER ATTACK' : 'SELLER ATTACK'}
             <span>{buyerTrap ? ' / SELL-SIDE ABSORPTION' : ' / BUY-SIDE ABSORPTION'}</span>
           </h2>
         </div>
-        <div className="aw-probability" aria-label={`${zone.probability}% probability proxy`}>
+        <div className="aw-probability" aria-label={mode === 'live' ? `${zone.probability}% aggressor share` : `${zone.probability}% probability proxy`}>
           <strong>{zone.probability}%</strong>
-          <span>PROBABILITY<br />PROXY</span>
+          <span>{mode === 'live' ? <>AGGRESSOR<br />SHARE</> : <>PROBABILITY<br />PROXY</>}</span>
         </div>
       </header>
 
@@ -118,7 +119,7 @@ export default function AbsorptionWall({ zone, price, depthAvailable, liveWall }
           </div>
 
           <div className="aw-level">
-            <span>ABSORPTION LEVEL</span>
+            <span>{mode === 'live' ? 'CURRENT CANDLE EXTREME' : 'HISTORICAL ABSORPTION LEVEL'}</span>
             <strong>{formatPrice(zone.price)}</strong>
             {distance != null && <small>{formatPercent(distance)} from last</small>}
           </div>
@@ -143,12 +144,12 @@ export default function AbsorptionWall({ zone, price, depthAvailable, liveWall }
           <div className="aw-metric">
             <span>PRICE RESPONSE</span>
             <strong>{formatPercent(zone.priceResponsePct)}</strong>
-            <small>movement after attack</small>
+            <small>{mode === 'live' ? 'current candle · from open' : 'movement across detected window'}</small>
           </div>
           <div className="aw-metric aw-metric-wide">
             <span>VISIBLE PASSIVE DEPTH</span>
             <strong>{zone.visibleDepthLevels ? <>{compactVolume(zone.visibleDepthQty)} <em>QTY</em></> : '—'}</strong>
-            <small>{zone.visibleDepthLevels ? `${zone.visibleDepthLevels} book levels · ${compactVolume(zone.visibleDepthNotional)} USDT visible` : 'Current public book unavailable'}</small>
+            <small>{zone.visibleDepthLevels ? `${zone.visibleDepthLevels} book levels · ${compactVolume(zone.visibleDepthNotional)} USDT visible` : depthAvailable ? 'No nearby passive levels in the current book' : 'Current public book unavailable'}</small>
           </div>
           <div className="aw-metric aw-metric-wide aw-live-wall" data-testid="absorption-live-wall">
             <span>{liveWall ? `LIVE ${liveWall.side === 'ask' ? 'SELL' : 'BUY'} LIMIT · ${formatPrice(liveWall.price)}` : depthAvailable ? 'NO MATCHING LIVE LIMIT LEVEL NEAR ABSORPTION ZONE' : 'LIVE ORDER BOOK DATA UNAVAILABLE'}</span>

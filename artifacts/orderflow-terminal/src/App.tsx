@@ -1843,7 +1843,7 @@ function AppShell() {
                <SpoofingDetectionPanel symbol={symbol} depthChanges={depthChanges} trades={tradeHistory} feedMode={tradeFeedMode} />
              </Panel>
              <FlowDetailCard candles={candles} hoveredTime={hoveredTime} />
-              <AbsorptionVisualizer candles={candles} trades={trades} depth={[...bids, ...asks]} levelExecutions={levelExecutions} price={price} />
+              <AbsorptionVisualizer candles={candles} trades={trades} depth={[...bids, ...asks]} levelExecutions={levelExecutions} price={price} feedMode={tradeFeedMode} />
               <DomVisualizer bids={bids} asks={asks} price={price} symbol={symbol} />
                <IcebergRadar symbols={symbols} symbol={symbol.toLowerCase()} onSymbolChange={(value) => selectSymbol(value.toUpperCase())} onAlert={(alert) => setIcebergAlerts((current) => [alert, ...current.filter((item) => item.id !== alert.id)].slice(0, 80))} />
             <div className="lower-grid">

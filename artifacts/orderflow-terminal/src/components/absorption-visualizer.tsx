@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Bell, BellOff, Radio, Volume2 } from 'lucide-react';
 import AbsorptionWall from '@/components/absorption-wall';
-import type { Candle, DepthLevel, LevelExecution, Trade } from '@/hooks/use-binance-market';
+import type { Candle, DepthLevel, LevelExecution, Trade, TradeFeedMode } from '@/hooks/use-binance-market';
 import { analyzeAbsorption, type AbsorptionDirection, type AbsorptionZone } from '@/utils/orderflow';
 
 type AbsorptionVisualizerProps = {
@@ -10,6 +10,7 @@ type AbsorptionVisualizerProps = {
   depth: DepthLevel[];
   levelExecutions: LevelExecution[];
   price: number | null;
+  feedMode: TradeFeedMode;
 };
 
 const compactFlow = (value: number | null | undefined) => {
@@ -26,51 +27,133 @@ const priceFlow = (value: number | null | undefined) => value == null || !Number
 const durationFlow = (durationMs: number) => durationMs >= 3_600_000 ? `${(durationMs / 3_600_000).toFixed(1)}h` : durationMs >= 60_000 ? `${Math.round(durationMs / 60_000)}m` : `${Math.max(1, Math.round(durationMs / 1_000))}s`;
 const directionTitle = (direction: AbsorptionDirection) => direction === 'buyer-trap' ? 'BUYER ATTACK' : 'SELLER ATTACK';
 
-function ZoneLedger({ zone, direction }: { zone: AbsorptionZone | undefined; direction: AbsorptionDirection }) {
-  const buyerTrap = direction === 'buyer-trap';
-  return <div className={`absorption-side ${buyerTrap ? 'buyer' : 'seller'}`} data-testid={`absorption-ledger-${direction}`}>
-    <div className="absorption-side-head"><i /><span>{buyerTrap ? 'BUYER TRAP' : 'SELLER TRAP'}</span><small>{buyerTrap ? 'RESISTANCE' : 'SUPPORT'}</small></div>
-    {zone ? <><div className="absorption-side-title">{buyerTrap ? 'AGGRESSIVE BUYERS MET' : 'AGGRESSIVE SELLERS MET'} <b>{priceFlow(zone.price)}</b></div><div className="absorption-side-grid">
-      <div className="absorption-side-stat"><span>{buyerTrap ? 'BUYER ATTACK' : 'SELLER ATTACK'}</span><strong className="attack-value">{compactFlow(zone.attackVolume)} qty</strong></div>
-      <div className="absorption-side-stat"><span>{buyerTrap ? 'SELLER ABS. ESTIMATE' : 'BUYER ABS. ESTIMATE'}</span><strong className="absorption-value">{compactFlow(zone.absorbedVolume)} qty</strong></div>
-       <div className="absorption-side-stat"><span>NOTIONAL {zone.notionalSource === 'aggTrade' ? 'AGGTRADE' : 'DERIVED'}</span><strong>{compactFlow(zone.attackNotional)} USDT</strong></div>
-       <div className="absorption-side-stat"><span>ABSORBED VALUE EST.</span><strong className="absorption-value">{compactFlow(zone.absorbedNotional)} USDT</strong></div>
-      <div className="absorption-side-stat"><span>VISIBLE PASSIVE DEPTH</span><strong>{zone.visibleDepthLevels ? `${compactFlow(zone.visibleDepthQty)} qty` : '—'}</strong></div>
-      <div className="absorption-side-stat"><span>IMBALANCE RATIO</span><strong>{zone.deltaImbalanceRatio.toFixed(2)}×</strong></div>
-    </div></> : <div className="absorption-ledger-empty">No qualifying {buyerTrap ? 'positive' : 'negative'} attack in the current rolling window.</div>}
-  </div>;
+function buildLiveZone(candles: Candle[], price: number | null, depth: DepthLevel[]): AbsorptionZone | null {
+  const candle = candles[candles.length - 1];
+  if (!candle) return null;
+
+  const totalVolume = candle.buyVolume + candle.sellVolume;
+  if (totalVolume <= 0) return null;
+
+  const delta = candle.buyVolume - candle.sellVolume;
+  const directionalImbalance = Math.abs(delta) / totalVolume;
+  if (directionalImbalance < 0.1) return null;
+
+  const direction: AbsorptionDirection = delta > 0 ? 'buyer-trap' : 'seller-trap';
+  const attackVolume = direction === 'buyer-trap' ? candle.buyVolume : candle.sellVolume;
+  const counterVolume = direction === 'buyer-trap' ? candle.sellVolume : candle.buyVolume;
+  const currentPrice = price ?? candle.close;
+  const previous = candles.slice(-21, -1);
+  const averageRange = previous.length
+    ? previous.reduce((sum, item) => sum + Math.max(item.high - item.low, Math.abs(item.close - item.open)), 0) / previous.length
+    : 0;
+  const barMs = candles.length > 1
+    ? Math.max(1, candle.time - candles[candles.length - 2].time)
+    : 60_000;
+  const elapsed = Math.max(0.08, Math.min(1, (Date.now() - candle.time) / barMs));
+  const expectedMove = Math.max(averageRange * Math.sqrt(elapsed), candle.open * 0.00005);
+  const directionalMove = direction === 'buyer-trap'
+    ? currentPrice - candle.open
+    : candle.open - currentPrice;
+  const heldShare = Math.max(0, Math.min(1, 1 - Math.max(0, directionalMove) / expectedMove));
+  const heldPercent = Math.round(heldShare * 100);
+  const attackNotional = attackVolume * currentPrice;
+  const zonePrice = direction === 'buyer-trap' ? candle.high : candle.low;
+  const passiveSide: DepthLevel['side'] = direction === 'buyer-trap' ? 'ask' : 'bid';
+  const visibleDepth = depth
+    .filter((level) => level.side === passiveSide && Math.abs(level.price - zonePrice) <= Math.max(averageRange * 0.75, zonePrice * 0.0007))
+    .slice(0, 12);
+  const probabilityLabel = heldPercent >= 80 ? 'HIGH PROXY' : heldPercent >= 60 ? 'MEDIUM PROXY' : 'EARLY PROXY';
+
+  return {
+    id: `live-${direction}-${candle.time}`,
+    direction,
+    label: direction === 'buyer-trap' ? 'LIVE BUYER PRESSURE' : 'LIVE SELLER PRESSURE',
+    price: zonePrice,
+    startTime: candle.time,
+    endTime: candle.time,
+    durationMs: Math.max(0, Date.now() - candle.time),
+    attackVolume,
+    absorbedVolume: attackVolume * heldShare,
+    attackNotional,
+    absorbedNotional: attackNotional * heldShare,
+    notionalSource: 'candle-derived',
+    visibleDepthQty: visibleDepth.reduce((sum, level) => sum + level.qty, 0),
+    visibleDepthNotional: visibleDepth.reduce((sum, level) => sum + level.price * level.qty, 0),
+    visibleDepthLevels: visibleDepth.length,
+    delta,
+    deltaImbalanceRatio: attackVolume / Math.max(counterVolume, Number.EPSILON),
+    priceResponsePct: (currentPrice - candle.open) / Math.max(candle.open, 1) * 100,
+    probability: Math.round(attackVolume / totalVolume * 100),
+    probabilityLabel,
+  };
 }
 
-function EmptyZone() {
-  return <div className="absorption-empty absorption-demo" data-testid="absorption-empty-state">
-    <header className="absorption-demo-header">
-      <span className="absorption-demo-kicker"><i /> NO ACTIVE LIVE ZONE</span>
-      <div><h3>How absorption works</h3><span>3D illustration · not a current market signal</span></div>
-    </header>
-    <div className="absorption-demo-scene" role="img" aria-label="Illustration: aggressive buy orders travel toward a passive sell wall, are absorbed, and price stalls. This is not a live signal.">
-      <div className="absorption-demo-floor" />
-      <div className="absorption-demo-price"><span>PRICE RESPONSE</span><i /><strong>STALLS</strong></div>
-      <div className="absorption-demo-flow-copy"><span>AGGRESSIVE BUY ORDERS</span><small>incoming market flow</small></div>
-      <div className="absorption-demo-stream" aria-hidden="true">
-        <i className="absorption-demo-packet packet-one" />
-        <i className="absorption-demo-packet packet-two" />
-        <i className="absorption-demo-packet packet-three" />
-        <i className="absorption-demo-packet packet-four" />
-      </div>
-      <div className="absorption-demo-wall"><span>PASSIVE SELL WALL</span><strong>LIQUIDITY HELD</strong><small>buy volume absorbed</small></div>
-      <div className="absorption-demo-impact" aria-hidden="true" />
-    </div>
-    <div className="absorption-demo-steps">
-      <span><b>01</b> Buyers attack</span>
-      <span><b>02</b> Sell liquidity absorbs flow</span>
-      <span><b>03</b> Price stalls · possible buyer trap</span>
-    </div>
-    <p className="absorption-demo-note">Example only: the reverse is sellers meeting passive buy liquidity. The live detector uses public candle and aggTrade data; it cannot confirm hidden or filled orders.</p>
-  </div>;
+function findLiveWall(zone: AbsorptionZone, candle: Candle | undefined, depth: DepthLevel[], levelExecutions: LevelExecution[]) {
+  const side: DepthLevel['side'] = zone.direction === 'buyer-trap' ? 'ask' : 'bid';
+  const nearest = depth
+    .filter((level) => level.side === side && level.qty > 0)
+    .reduce<DepthLevel | null>((best, level) => !best || Math.abs(level.price - zone.price) < Math.abs(best.price - zone.price) ? level : best, null);
+  if (!nearest || Math.abs(nearest.price - zone.price) > zone.price * 0.0007) return null;
+  const aggressorSide: Trade['side'] = side === 'ask' ? 'buy' : 'sell';
+  const execution = levelExecutions.find((item) => item.price === nearest.price && item.side === aggressorSide && item.candleTime === candle?.time);
+  return {
+    side,
+    price: nearest.price,
+    qty: nearest.qty,
+    notional: nearest.price * nearest.qty,
+    touched: Boolean(candle && candle.low <= nearest.price && candle.high >= nearest.price),
+    executedQty: execution?.qty ?? 0,
+    executedNotional: execution?.notional ?? 0,
+  };
 }
 
-export default function AbsorptionVisualizer({ candles, trades, depth, levelExecutions, price }: AbsorptionVisualizerProps) {
+function CurrentFlowPanel({
+  candle,
+  zone,
+  price,
+  feedMode,
+  liveWall,
+  depthAvailable,
+}: {
+  candle: Candle | undefined;
+  zone: AbsorptionZone | null;
+  price: number | null;
+  feedMode: TradeFeedMode;
+  liveWall: ReturnType<typeof findLiveWall> | null;
+  depthAvailable: boolean;
+}) {
+  const buyVolume = candle?.buyVolume ?? 0;
+  const sellVolume = candle?.sellVolume ?? 0;
+  const totalVolume = buyVolume + sellVolume;
+  const delta = buyVolume - sellVolume;
+  const feedLabel = feedMode === 'websocket' ? 'WEBSOCKET LIVE'
+    : feedMode === 'rest-fallback' ? 'REST BACKUP'
+      : feedMode === 'error' ? 'FEED STALE'
+        : 'WAITING FOR FLOW';
+
+  return <section className="absorption-live-panel" data-testid="absorption-current-panel">
+    <div className="absorption-live-panel-head">
+      <span><i className={feedMode === 'websocket' || feedMode === 'rest-fallback' ? 'is-live' : ''} /> CURRENT LIVE CANDLE</span>
+      <small>{feedLabel}{candle ? ` · ${new Date(candle.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}</small>
+    </div>
+    <div className="absorption-live-totals">
+      <div><span>AGGRESSIVE BUY</span><strong className="green">{compactFlow(buyVolume)} qty</strong><small>{totalVolume ? `${(buyVolume / totalVolume * 100).toFixed(0)}% OF CANDLE` : 'NO VOLUME'}</small></div>
+      <div><span>AGGRESSIVE SELL</span><strong className="red">{compactFlow(sellVolume)} qty</strong><small>{totalVolume ? `${(sellVolume / totalVolume * 100).toFixed(0)}% OF CANDLE` : 'NO VOLUME'}</small></div>
+      <div><span>LIVE DELTA</span><strong className={delta >= 0 ? 'green' : 'red'}>{delta >= 0 ? '+' : '−'}{compactFlow(Math.abs(delta))} qty</strong></div>
+      <div><span>LAST PRICE</span><strong>{priceFlow(price ?? candle?.close)}</strong></div>
+    </div>
+    {zone
+      ? <AbsorptionWall zone={zone} price={price} depthAvailable={depthAvailable} liveWall={liveWall} mode="live" />
+      : <div className="absorption-live-wait">
+          <strong>{candle ? 'NO CLEAR AGGRESSOR DOMINANCE' : 'WAITING FOR LIVE CANDLE'}</strong>
+          <span>{candle ? 'Buyer and seller activity is balanced; a hold percentage is withheld until one side leads.' : 'Live absorption will appear when current-candle volume arrives.'}</span>
+        </div>}
+  </section>;
+}
+
+export default function AbsorptionVisualizer({ candles, trades, depth, levelExecutions, price, feedMode }: AbsorptionVisualizerProps) {
   const analysis = useMemo(() => analyzeAbsorption(candles, trades, depth), [candles, depth, trades]);
+  const liveZone = useMemo(() => buildLiveZone(candles, price, depth), [candles, depth, price]);
   const [alertsEnabled, setAlertsEnabled] = useState(false);
   const [audioReady, setAudioReady] = useState(false);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -115,44 +198,36 @@ export default function AbsorptionVisualizer({ candles, trades, depth, levelExec
     lastAlertRef.current = zoneId;
   }, [alertsEnabled, analysis.strongest?.id]);
 
-  const buyerZone = analysis.zones.find((zone) => zone.direction === 'buyer-trap');
-  const sellerZone = analysis.zones.find((zone) => zone.direction === 'seller-trap');
   const strongest = analysis.strongest;
-  const liveWall = useMemo(() => {
-    if (!strongest) return null;
-    const side: DepthLevel['side'] = strongest.direction === 'buyer-trap' ? 'ask' : 'bid';
-    const nearest = depth
-      .filter((level) => level.side === side && level.qty > 0)
-      .reduce<DepthLevel | null>((best, level) => !best || Math.abs(level.price - strongest.price) < Math.abs(best.price - strongest.price) ? level : best, null);
-    if (!nearest || Math.abs(nearest.price - strongest.price) > strongest.price * 0.0007) return null;
-    const aggressorSide: Trade['side'] = side === 'ask' ? 'buy' : 'sell';
-    const currentCandle = candles[candles.length - 1];
-    const execution = levelExecutions.find((item) => item.price === nearest.price && item.side === aggressorSide && item.candleTime === currentCandle?.time);
-    return {
-      side,
-      price: nearest.price,
-      qty: nearest.qty,
-      notional: nearest.price * nearest.qty,
-      touched: Boolean(currentCandle && currentCandle.low <= nearest.price && currentCandle.high >= nearest.price),
-      executedQty: execution?.qty ?? 0,
-      executedNotional: execution?.notional ?? 0,
-    };
-  }, [candles, depth, levelExecutions, strongest]);
+  const latestCandle = candles[candles.length - 1];
+  const currentLiveWall = useMemo(
+    () => liveZone ? findLiveWall(liveZone, latestCandle, depth, levelExecutions) : null,
+    [depth, latestCandle, levelExecutions, liveZone],
+  );
+  const historyLiveWall = useMemo(
+    () => strongest ? findLiveWall(strongest, latestCandle, depth, levelExecutions) : null,
+    [depth, latestCandle, levelExecutions, strongest],
+  );
 
   return <section id="absorption-visualizer" className="panel absorption-panel" data-testid="absorption-visualizer">
     <div className="panel-head">
       <div className="panel-title"><Radio size={12} /> ORDER FLOW ABSORPTION / DIVERGENCE</div>
       <div className="absorption-head-actions">
-        <span className="absorption-live"><i /> ROLLING CVD PROXY</span>
+        <span className="absorption-live"><i /> LIVE FLOW + HISTORY</span>
         <button className={`absorption-alert-toggle${alertsEnabled ? ' enabled' : ''}`} onClick={() => { if (!alertsEnabled) primeAudio(); setAlertsEnabled((enabled) => !enabled); }} aria-pressed={alertsEnabled} aria-label={alertsEnabled ? 'Disable absorption alerts' : 'Enable absorption alerts'} data-testid="button-absorption-alerts">{alertsEnabled ? <Bell size={12} /> : <BellOff size={12} />}{alertsEnabled ? 'ALERTS ON' : 'ALERTS OFF'}</button>
       </div>
     </div>
-    <div className="absorption-summary"><Activity size={12} /><span>AGGRESSIVE DELTA VS PRICE RESPONSE</span><strong>{strongest ? strongest.label : 'NO ACTIVE ZONE'}</strong><span className="summary-cvd">12-BAR CVD <b className={analysis.rollingCvd >= 0 ? 'green' : 'red'}>{compactFlow(analysis.rollingCvd)} qty</b></span></div>
-     {strongest ? <div className="absorption-body">
-       <AbsorptionWall zone={strongest} price={price} depthAvailable={depth.length > 0} liveWall={liveWall} />
-      <div className="absorption-ledger"><ZoneLedger zone={buyerZone} direction="buyer-trap" /><ZoneLedger zone={sellerZone} direction="seller-trap" /></div>
-      <div className="absorption-history"><div className="absorption-history-head"><span>DETECTED ZONES / LAST 8</span><span>proxy probability · not confirmation</span></div><div className="absorption-history-list">{analysis.zones.map((zone) => <div className={`absorption-zone-row ${zone.direction}`} key={zone.id} data-testid={`absorption-zone-${zone.id}`}><i /><div><strong>{directionTitle(zone.direction)} · {priceFlow(zone.price)}</strong><small>{compactFlow(zone.absorbedVolume)} estimated absorbed · {durationFlow(zone.durationMs)} · {zone.deltaImbalanceRatio.toFixed(2)}×</small></div><span>{zone.probability}%</span></div>)}</div></div>
-    </div> : <EmptyZone />}
-    <div className="absorption-footnote"><Volume2 size={11} /> <b>Analytics proxy:</b> attack uses public candle buy/sell quantities; notional uses live aggTrade values when present, otherwise candle quantity × close. Visible passive depth is current public book liquidity, not proof of filled orders. Absorption estimates the stalled-response share and cannot see private resting fills.{audioReady && alertsEnabled ? ' Audio cue armed after this interaction.' : ''}</div>
+    <div className="absorption-summary"><Activity size={12} /><span>AGGRESSIVE DELTA VS PRICE RESPONSE</span><strong>{liveZone ? `${directionTitle(liveZone.direction)} · ${priceFlow(liveZone.price)}` : 'NO CLEAR LIVE DOMINANCE'}</strong><span className="summary-cvd">12-BAR CVD <b className={analysis.rollingCvd >= 0 ? 'green' : 'red'}>{compactFlow(analysis.rollingCvd)} qty</b></span></div>
+    <div className="absorption-body">
+      <CurrentFlowPanel candle={latestCandle} zone={liveZone} price={price} feedMode={feedMode} liveWall={currentLiveWall} depthAvailable={depth.length > 0} />
+      <section className="absorption-history-panel" data-testid="absorption-history-panel">
+        <div className="absorption-live-panel-head"><span><i /> RECENT / HISTORICAL ZONES</span><small>{analysis.zones.length} detected · candle-window proxy</small></div>
+        {strongest
+          ? <AbsorptionWall zone={strongest} price={price} depthAvailable={depth.length > 0} liveWall={historyLiveWall} mode="history" />
+          : <div className="absorption-live-wait"><strong>NO DETECTED HISTORICAL ZONE</strong><span>Zones appear after aggressive flow stalls against the recent candle range.</span></div>}
+        {analysis.zones.length > 0 && <div className="absorption-history"><div className="absorption-history-head"><span>DETECTED ZONES / LAST 8</span><span>historical proxy · not confirmation</span></div><div className="absorption-history-list">{analysis.zones.map((zone) => <div className={`absorption-zone-row ${zone.direction}`} key={zone.id} data-testid={`absorption-zone-${zone.id}`}><i /><div><strong>{directionTitle(zone.direction)} · {priceFlow(zone.price)}</strong><small>{new Date(zone.endTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {compactFlow(zone.absorbedVolume)} est. · {durationFlow(zone.durationMs)}</small></div><span>{zone.probability}%</span></div>)}</div></div>}
+      </section>
+    </div>
+    <div className="absorption-footnote"><Volume2 size={11} /> <b>Live % held:</b> current-candle taker buy/sell flow vs price response; history zones use rolling candles. Both are estimates, not order-specific passive-fill confirmation. Current public depth is shown separately.{audioReady && alertsEnabled ? ' Audio cue armed after this interaction.' : ''}</div>
   </section>;
 }
