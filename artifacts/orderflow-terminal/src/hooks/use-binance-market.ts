@@ -45,8 +45,9 @@ const ENDPOINTS: Record<ContractType, { rest: string; ws: string }> = {
 };
 
 const num = (value: unknown) => Number(value);
-const MAX_TRADE_HISTORY = 20_000;
-const MAX_HISTORICAL_TRADE_PAGES = 20;
+const MAX_TRADE_HISTORY = 100_000;
+const MAX_HISTORICAL_TRADE_PAGES = 100;
+const MAX_SEEN_TRADE_IDS = MAX_TRADE_HISTORY * 2;
 const MAX_AGG_TRADE_RANGE_MS = 60 * 60 * 1_000;
 
 export function useBinanceMarket(symbol: string, interval: string, paused: boolean, contractType: ContractType = 'usdt-m', contractSize: number | null = null) {
@@ -282,7 +283,7 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
       if (!Number.isFinite(notional)) return;
       seenTradeIds.add(id);
       seenTradeIdOrder.push(id);
-      if (seenTradeIdOrder.length > 50_000) {
+      if (seenTradeIdOrder.length > MAX_SEEN_TRADE_IDS) {
         const oldestId = seenTradeIdOrder.shift();
         if (oldestId != null) seenTradeIds.delete(oldestId);
       }
@@ -319,7 +320,7 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
       if (!Number.isFinite(notional)) return;
       seenTradeIds.add(id);
       seenTradeIdOrder.push(id);
-      if (seenTradeIdOrder.length > 50_000) {
+      if (seenTradeIdOrder.length > MAX_SEEN_TRADE_IDS) {
         const oldestId = seenTradeIdOrder.shift();
         if (oldestId != null) seenTradeIds.delete(oldestId);
       }

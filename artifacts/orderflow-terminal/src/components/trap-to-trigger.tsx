@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import type { TrapToTriggerSetup } from "@/lib/trapToTrigger";
 import { formatSetupPrice } from "@/lib/trapToTrigger";
+import type { SetupConfluence } from "@/lib/setupConfluence";
 
 type Props = {
   enabled: boolean;
@@ -19,10 +20,22 @@ type Props = {
 const CHART_WIDTH = 900;
 const PAD = { l: 8, r: 52, t: 64, b: 36 };
 
-export function TradeSetupCard({ setup }: { setup: TrapToTriggerSetup | null }) {
+export function TradeSetupCard({
+  setup,
+  confluence,
+}: {
+  setup: TrapToTriggerSetup | null;
+  confluence: SetupConfluence;
+}) {
   const ready = setup?.status === "ready";
   const noTrade = setup?.status === "no-trade";
   const direction = setup?.side === "buy" ? "BUY" : "SELL";
+  const scoreTone =
+    confluence.status === "review"
+      ? "positive"
+      : confluence.status === "weak"
+        ? "caution"
+        : "blocked";
 
   return (
     <section
@@ -54,8 +67,55 @@ export function TradeSetupCard({ setup }: { setup: TrapToTriggerSetup | null }) 
           No confirmed sweep, reclaim, and matching absorption yet. No setup is being suggested.
         </p>
       )}
+      <div className={`setup-confluence ${scoreTone}`} data-testid="setup-confluence">
+        <div className="setup-confluence-head">
+          <div>
+            <span>LIVE CONFLUENCE · NOT WIN PROBABILITY</span>
+            <strong>{confluence.score == null ? "—" : `${confluence.score}/100`}</strong>
+          </div>
+          <span className="setup-confluence-state">
+            {confluence.status === "review"
+              ? "REVIEW ONLY"
+              : confluence.status === "weak"
+                ? "WEAK"
+                : confluence.status === "blocked"
+                  ? "BLOCKED"
+                  : "SCANNING"}
+          </span>
+        </div>
+        {confluence.score != null && (
+          <>
+            <div
+              className="setup-confluence-meter"
+              role="meter"
+              aria-label="Live setup confluence score"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={confluence.score}
+            >
+              <span style={{ width: `${confluence.score}%` }} />
+            </div>
+            <div className="setup-confluence-factors">
+              {confluence.factors.map((factor) => (
+                <div key={factor.label} title={factor.detail}>
+                  <span>{factor.label}</span>
+                  <strong>
+                    {factor.score == null
+                      ? "—"
+                      : `${factor.score}/${factor.maximum}`}
+                  </strong>
+                  <small>{factor.detail}</small>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+        <p className="setup-confluence-reason" role="status" aria-live="polite">
+          {confluence.reason}
+        </p>
+      </div>
       <div className="trap-setup-footnote">
-        Public-flow heuristic · not an institutional identity signal or trade execution
+        Heuristic from live public data · unvalidated · no execution
       </div>
     </section>
   );

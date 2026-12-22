@@ -23,7 +23,9 @@ import VolumeProfile3D from '@/components/volume-profile-3d';
 import type { IcebergAlert } from '@/hooks/use-iceberg-engine';
 import { useAbsorptionShield } from '@/hooks/useAbsorptionShield';
 import { useBinanceMarket, useMarketPulse, usePerpetualSymbols, type AggressiveTradeFlow, type Candle, type ContractType, type DepthLevel, type LevelExecution, type Liquidation, type MarketStatus, type SymbolInfo, type Trade, type TradeFeedMode } from '@/hooks/use-binance-market';
+import { usePerpetualBias } from '@/hooks/use-perpetual-bias';
 import { detectTrapToTriggerSetup } from '@/lib/trapToTrigger';
+import { evaluateSetupConfluence } from '@/lib/setupConfluence';
 import type { LimitBoxValues } from '@/types/limitBoxAlerts';
 import { analyzeAbsorption, buildSwingLiquidity, buildVolumeProfile, buildVwapBands, detectCurrentPressureDivergence, detectDivergences, detectFlowEvents, stackedImbalance, type AbsorptionZone, type Divergence, type DivergenceType, type FlowEvent, type PressureDivergenceSnapshot, type SwingLiquidity } from '@/utils/orderflow';
 
@@ -121,8 +123,35 @@ const MemoVolumeScreener = memo(VolumeScreener);
 const MemoOpenInterestScreener = memo(OpenInterestScreener);
 const MemoMoveRadar = memo(MoveRadar);
 
-function TopBar({ symbol, setSymbol, interval, setInterval, favorites, onFavorite, symbols, contractType, setContractType, status, lastMessageAt, latencyMs, onReconnect, paused, onPause, compactMode, onCompact, secondaryOpen, onSecondary, onLiquidation }: { symbol: string; setSymbol: (value: string) => void; interval: string; setInterval: (value: string) => void; favorites: string[]; onFavorite: (value: string) => void; symbols: ReturnType<typeof usePerpetualSymbols>['symbols']; contractType: ContractType; setContractType: (value: ContractType) => void; status: MarketStatus; lastMessageAt: number | null; latencyMs: number | null; onReconnect: () => void; paused: boolean; onPause: () => void; compactMode: boolean; onCompact: () => void; secondaryOpen: boolean; onSecondary: () => void; onLiquidation: () => void }) {
-  return <><header className="topbar"><div className="brand"><div className="brand-orb" aria-hidden="true"><span className="brand-orb-core" /><span className="brand-orb-ring brand-orb-ring-a" /><span className="brand-orb-ring brand-orb-ring-b" /></div><div className="brand-copy"><strong>CryptoSphere</strong><small>OrdeFlow Terminal</small><small className="brand-market">BINANCE / {contractType.toUpperCase()}</small></div></div><div className="top-divider" /><div className="contract-switch" aria-label="Contract type"><button className={contractType === 'usdt-m' ? 'active' : ''} onClick={() => setContractType('usdt-m')} data-testid="button-contract-usdt">USDT-M</button><button className={contractType === 'coin-m' ? 'active coin' : ''} onClick={() => setContractType('coin-m')} data-testid="button-contract-coin">COIN-M</button></div><SymbolPicker {...{ symbol, symbols, favorites, contractType, onSelect: setSymbol, onFavorite }} /><div className="control-group timeframes">{timeframes.map((item) => <button key={item} className={interval === item ? 'active' : ''} onClick={() => setInterval(item)} data-testid={`button-timeframe-${item}`}>{item}</button>)}</div><div className="top-actions"><button className="icon-button" onClick={onCompact} title="Toggle compact layout" data-testid="button-layout-toggle">{compactMode ? <LayoutPanelLeft size={15} /> : <Grid2X2 size={15} />}</button><button className={`icon-button ${secondaryOpen ? 'is-active' : ''}`} onClick={onSecondary} title="Show secondary analysis surfaces" aria-expanded={secondaryOpen} data-testid="button-secondary-surfaces"><SlidersHorizontal size={15} /></button><button className="icon-button liq-quick-open" onClick={onLiquidation} title="Open Liquidation Heatmap and Delta Divergence" data-testid="button-open-liquidation"><Flame size={14} /><span>LIQ</span></button><button className={`feed-button ${paused ? 'is-paused' : ''}`} onClick={onPause} data-testid="button-pause-feed">{paused ? <Play size={13} /> : <Pause size={13} />}{paused ? 'Resume' : 'Pause feed'}</button><FeedLatency latencyMs={latencyMs} status={status} /><StatusPill status={status} onReconnect={onReconnect} /></div></header><div className="ticker-strip"><div className="ticker-label"><Activity size={13} /> LIVE BINANCE FEED</div><div className="ticker-copy">Aggressive flow, liquidity & execution pressure <span>•</span> select LIQ for liquidation heatmap</div><div className="ticker-right"><span className="live-bar" /> stream interval 100ms <StreamHealth status={status} lastMessageAt={lastMessageAt} /><span className="ticker-time">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} UTC</span></div></div></>;
+function TopBar({ symbol, setSymbol, interval, setInterval, favorites, onFavorite, symbols, contractType, setContractType, status, lastMessageAt, latencyMs, onReconnect, paused, onPause, compactMode, onCompact, secondaryOpen, onSecondary, onLiquidation, focusLayout, onToggleLayout }: { symbol: string; setSymbol: (value: string) => void; interval: string; setInterval: (value: string) => void; favorites: string[]; onFavorite: (value: string) => void; symbols: ReturnType<typeof usePerpetualSymbols>['symbols']; contractType: ContractType; setContractType: (value: ContractType) => void; status: MarketStatus; lastMessageAt: number | null; latencyMs: number | null; onReconnect: () => void; paused: boolean; onPause: () => void; compactMode: boolean; onCompact: () => void; secondaryOpen: boolean; onSecondary: () => void; onLiquidation: () => void; focusLayout: boolean; onToggleLayout: () => void }) {
+  return <><header className="topbar"><div className="brand"><div className="brand-orb" aria-hidden="true"><span className="brand-orb-core" /><span className="brand-orb-ring brand-orb-ring-a" /><span className="brand-orb-ring brand-orb-ring-b" /></div><div className="brand-copy"><strong>CryptoSphere</strong><small>OrdeFlow Terminal</small><small className="brand-market">BINANCE / {contractType.toUpperCase()}</small></div></div><div className="top-divider" /><div className="contract-switch" aria-label="Contract type"><button className={contractType === 'usdt-m' ? 'active' : ''} onClick={() => setContractType('usdt-m')} data-testid="button-contract-usdt">USDT-M</button><button className={contractType === 'coin-m' ? 'active coin' : ''} onClick={() => setContractType('coin-m')} data-testid="button-contract-coin">COIN-M</button></div><SymbolPicker {...{ symbol, symbols, favorites, contractType, onSelect: setSymbol, onFavorite }} /><div className="control-group timeframes">{timeframes.map((item) => <button key={item} className={interval === item ? 'active' : ''} onClick={() => setInterval(item)} data-testid={`button-timeframe-${item}`}>{item}</button>)}</div><div className="top-actions"><button className="icon-button" onClick={onCompact} title="Toggle compact layout" data-testid="button-layout-toggle">{compactMode ? <LayoutPanelLeft size={15} /> : <Grid2X2 size={15} />}</button><button className={`icon-button focus-layout-toggle ${focusLayout ? 'is-active' : ''}`} onClick={onToggleLayout} title="Open the separate next-generation workspace preview" aria-pressed={focusLayout} data-testid="button-focus-layout"><LayoutPanelLeft size={15} /><span>NEW UI</span></button><button className={`icon-button ${secondaryOpen ? 'is-active' : ''}`} onClick={onSecondary} title="Show secondary analysis surfaces" aria-expanded={secondaryOpen} data-testid="button-secondary-surfaces"><SlidersHorizontal size={15} /></button><button className="icon-button liq-quick-open" onClick={onLiquidation} title="Open Liquidation Heatmap and Delta Divergence" data-testid="button-open-liquidation"><Flame size={14} /><span>LIQ</span></button><button className={`feed-button ${paused ? 'is-paused' : ''}`} onClick={onPause} data-testid="button-pause-feed">{paused ? <Play size={13} /> : <Pause size={13} />}{paused ? 'Resume' : 'Pause feed'}</button><FeedLatency latencyMs={latencyMs} status={status} /><StatusPill status={status} onReconnect={onReconnect} /></div></header><div className="ticker-strip"><div className="ticker-label"><Activity size={13} /> LIVE BINANCE FEED</div><div className="ticker-copy">Aggressive flow, liquidity & execution pressure <span>•</span> select LIQ for liquidation heatmap</div><div className="ticker-right"><span className="live-bar" /> stream interval 100ms <StreamHealth status={status} lastMessageAt={lastMessageAt} /><span className="ticker-time">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} UTC</span></div></div></>;
+}
+
+function FocusedBiasPanel({ symbol }: { symbol: string }) {
+  const { rows, error } = usePerpetualBias();
+  const frames = ["1D", "4H", "1H", "15m", "5m"] as const;
+  const byTimeframe = new Map(
+    rows
+      .filter((row) => row.symbol === symbol)
+      .map((row) => [row.timeframe, row.direction]),
+  );
+  return (
+    <section className="focus-panel focus-bias" aria-label={`${symbol} multi-timeframe bias`}>
+      <header className="focus-panel-title"><span>MULTI-TIMEFRAME BIAS</span><small>{rows.some((row) => row.symbol === symbol) ? "LIVE" : "WAIT"}</small></header>
+      {error && <p className="focus-panel-error" role="status">{error}</p>}
+      {frames.map((timeframe) => {
+        const direction = byTimeframe.get(timeframe);
+        const tone = direction === "BULLISH" ? "up" : direction === "BEARISH" ? "down" : "neutral";
+        return (
+          <div className="focus-bias-row" key={timeframe}>
+            <span>{timeframe}</span>
+            <strong className={tone}>{direction ?? "WAITING"}</strong>
+          </div>
+        );
+      })}
+      <small className="focus-panel-note">Closed-candle bias · public data</small>
+    </section>
+  );
 }
 
 function TerminalOverview({ expanded, onToggle, onExplore }: { expanded: boolean; onToggle: () => void; onExplore: () => void }) {
@@ -1468,6 +1497,8 @@ function AppShell() {
   const [hoveredTime, setHoveredTime] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
   const [compactMode, setCompactMode] = useState(false);
+  const [focusPreviewOpen, setFocusPreviewOpen] = useState(false);
+  const [rightPanelTab, setRightPanelTab] = useState<'book' | 'flow' | 'plan'>('book');
   const [secondaryOpen, setSecondaryOpen] = useState(false);
   const [favorites, setFavorites] = useState<string[]>(['BTCUSDT', 'ETHUSDT']);
   const [visibleCount, setVisibleCount] = useState(70);
@@ -1517,6 +1548,18 @@ function AppShell() {
       priceTickSize,
     }),
     [absorptionShield.pois, absorptionShield.states, candles, price, priceTickSize, symbol],
+  );
+  const setupConfluence = useMemo(
+    () => evaluateSetupConfluence({
+      setup: trapToTrigger,
+      candles,
+      bids,
+      asks,
+      marketStatus: status,
+      tradeFeedMode,
+      lastMessageAt,
+    }),
+    [asks, bids, candles, lastMessageAt, status, tradeFeedMode, trapToTrigger],
   );
   const pulse = useMarketPulse(symbol, contractType);
   const pressureDivergences = useMemo(() => detectDivergences(candles, 'pressure'), [candles]);
@@ -1593,15 +1636,119 @@ function AppShell() {
   };
   const toggleIndicator = (key: IndicatorKey) => setIndicatorVisibility((current) => ({ ...current, [key]: !current[key] }));
   const openLiquidationModule = () => {
+    setFocusPreviewOpen(false);
     setChartFullscreen(false);
     setSecondaryOpen(true);
     window.setTimeout(() => document.getElementById('liquidation-analytics')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
   };
   const exploreLiveChart = () => document.getElementById('price-action')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const openFocusPreview = () => {
+    setFocusPreviewOpen(true);
+    window.setTimeout(() => document.getElementById('nextgen-preview')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+  };
 
   return <main className={`${compactMode ? 'terminal compact' : 'terminal'}${chartFullscreen ? ' chart-fullscreen' : ''}${secondaryOpen ? ' secondary-open' : ''}`}>
-     <TopBar {...{ symbol, setSymbol: selectSymbol, interval, setInterval: changeInterval, favorites, onFavorite: toggleFavorite, symbols, contractType, setContractType: changeContract, status, lastMessageAt, latencyMs, onReconnect: reconnect, paused, onPause: () => setPaused((value) => !value), compactMode, onCompact: () => setCompactMode((value) => !value), secondaryOpen, onSecondary: () => setSecondaryOpen((value) => !value), onLiquidation: openLiquidationModule }} />
+     <TopBar {...{ symbol, setSymbol: selectSymbol, interval, setInterval: changeInterval, favorites, onFavorite: toggleFavorite, symbols, contractType, setContractType: changeContract, status, lastMessageAt, latencyMs, onReconnect: reconnect, paused, onPause: () => setPaused((value) => !value), compactMode, onCompact: () => setCompactMode((value) => !value), secondaryOpen, onSecondary: () => setSecondaryOpen((value) => !value), onLiquidation: openLiquidationModule, focusLayout: focusPreviewOpen, onToggleLayout: openFocusPreview }} />
     {divergenceAlert && <DivergenceAlert event={divergenceAlert} onDismiss={() => setDivergenceAlert(null)} />}
+    <details id="nextgen-preview" className="focus-preview" open={focusPreviewOpen} onToggle={(event) => setFocusPreviewOpen(event.currentTarget.open)}>
+      <summary className="focus-preview-summary">NEXT-GENERATION WORKSPACE PREVIEW <small>Separate layout · shared live market data</small><ChevronDown size={14} /></summary>
+      {focusPreviewOpen && <>
+      <div className="focus-preview-marketbar">
+        <div><strong>{symbol}</strong><span>{contractType.toUpperCase()} PERPETUAL · {interval}</span></div>
+        <strong className={change != null && change >= 0 ? 'up' : 'down'}>{fmt(price, price && price > 1000 ? 2 : 4)}</strong>
+        <span className={change != null && change >= 0 ? 'up' : 'down'}>{change == null ? '—' : `${change >= 0 ? '+' : ''}${fmt(change)}%`}</span>
+        <div className="focus-preview-timeframes">
+          {['1m', '5m', '15m', '1h', '4h'].map((item) => <button key={item} className={interval === item ? 'active' : ''} onClick={() => changeInterval(item)}>{item}</button>)}
+        </div>
+        <span className={`focus-feed-state ${status}`}><i />{status.toUpperCase()}</span>
+      </div>
+      <div className="focus-shell">
+      <nav className="focus-rail" aria-label="Terminal navigation">
+        <div className="focus-rail-brand" aria-hidden="true">C</div>
+        <button className="active" aria-label="Trade workspace" title="Trade workspace" onClick={() => document.getElementById('price-action')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><Activity size={17} /></button>
+        <button aria-label="All markets and analytics" title="Return to original dashboard" onClick={() => { setFocusPreviewOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><ArrowDownUp size={17} /></button>
+        <button aria-label="Liquidation analytics" title="Liquidation analytics" onClick={openLiquidationModule}><Flame size={17} /></button>
+        <button aria-label="Trade plan" title="Trade plan" onClick={() => setRightPanelTab('plan')}><ShieldCheck size={17} /></button>
+        <span className="focus-rail-spacer" />
+        <button aria-label="Return to original dashboard" title="Return to original dashboard" onClick={() => { setFocusPreviewOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><Grid2X2 size={16} /></button>
+      </nav>
+      <aside className="focus-left">
+        <section className="focus-panel focus-setup">
+          <header className="focus-panel-title"><span>LIVE SETUP / CONFLUENCE</span><small>{status === 'connected' ? 'PUBLIC FEED' : status.toUpperCase()}</small></header>
+          <TradeSetupCard setup={trapToTrigger} confluence={setupConfluence} />
+        </section>
+        <FocusedBiasPanel symbol={symbol} />
+        <div className="focus-regime">
+          <MarketRegimeDetector {...{ symbol, candles, bids, asks, trades, liquidations, status, price, lastMessageAt, pulse }} />
+        </div>
+        <div className="focus-risk-note"><ShieldCheck size={13} /><span>Analysis only. No account connection or order execution.</span></div>
+      </aside>
+      <section className="focus-center">
+        <div className="focus-price-strip">
+          <div><span className="focus-symbol">{symbol}</span><small>{contractType.toUpperCase()} PERPETUAL · {interval}</small></div>
+          <strong className={change != null && change >= 0 ? 'up' : 'down'}>{fmt(price, price && price > 1000 ? 2 : 4)}</strong>
+          <span className={change != null && change >= 0 ? 'up' : 'down'}>{change == null ? '—' : `${change >= 0 ? '+' : ''}${fmt(change)}%`}</span>
+          <span className={`focus-feed-state ${status}`}><i />{status.toUpperCase()}</span>
+        </div>
+        <Panel id="price-action" title="PRIMARY PRICE ACTION" hint="Live Binance futures candles, orderbook liquidity, volume profile, VWAP and setup overlays.">
+          <div className="focus-chart-toolbar">
+            <span>{symbol} · {interval} <small>{candles.length ? `${candles.length} candles` : 'waiting for candles'}</small></span>
+            <div>
+              <button className={poiLimitOverlay ? 'selected' : ''} onClick={() => setPoiLimitOverlay((value) => !value)} aria-pressed={poiLimitOverlay}>POI {poiLimitOverlay ? 'ON' : 'OFF'}</button>
+              <button className={showPoiDepthBadges ? 'selected' : ''} onClick={() => setShowPoiDepthBadges((value) => !value)} aria-pressed={showPoiDepthBadges}>DEPTH {showPoiDepthBadges ? 'ON' : 'OFF'}</button>
+              <CandleCountdown interval={interval} candleTime={candles[candles.length - 1]?.time ?? null} />
+            </div>
+          </div>
+          <ChartNavigation candles={candles} visibleCount={visibleCount} onVisibleCount={(value) => { setVisibleCount(value); setWindowEnd(0); }} windowEnd={effectiveEnd} onWindowEnd={setWindowEnd} />
+          <CandleChart symbol={symbol} candles={candles} compactMode={compactMode} interval={interval} bids={bids} asks={asks} trades={trades} aggressiveFlow={aggressiveFlow} tradeFeedMode={tradeFeedMode} quoteAsset={quoteAsset} levelExecutions={levelExecutions} price={price} divergences={divergences} events={events} absorptionZones={indicatorVisibility.absorptionZones ? absorptionAnalysis.zones : []} icebergAlerts={indicatorVisibility.icebergOrders ? icebergAlerts : []} visibility={indicatorVisibility} poiLimitOverlay={poiLimitOverlay} onLimitBoxValues={publishLimitBoxValues} hoveredTime={hoveredTime} onHover={setHoveredTime} onPan={panChart} onZoom={zoomChart} riskLevels={riskLevels} onRiskChange={setRiskLevels} visibleStart={effectiveStart} visibleEnd={effectiveEnd} scaleMode="linear" autoFit />
+          <PoiDepthLimitBadgesOverlay
+            enabled={showPoiDepthBadges && poiLimitOverlay && indicatorVisibility.liquidityWalls}
+            candles={candles.slice(effectiveStart, effectiveEnd)}
+            bids={bids}
+            asks={asks}
+            currentPrice={price ?? trades[0]?.price ?? candles[candles.length - 1]?.close ?? null}
+            priceTickSize={priceTickSize}
+            compactMode={compactMode}
+          />
+          <PriceScaleOverlay enabled candles={candles} visibleStart={effectiveStart} visibleEnd={effectiveEnd} compactMode={compactMode} currentPrice={price ?? trades[0]?.price ?? null} priceTickSize={priceTickSize} />
+          <TrapToTriggerOverlay enabled={poiLimitOverlay && contractType === 'usdt-m'} candles={candles} visibleStart={effectiveStart} visibleEnd={effectiveEnd} compactMode={compactMode} setup={trapToTrigger} />
+          <div className="chart-study-strip"><span><i className="study-line vwap-line" /> SESSION VWAP</span><span><i className="study-line wall-line" /> LIQUIDITY WALLS</span><span><i className="study-line poc-line" /> POC / VOLUME PROFILE</span></div>
+        </Panel>
+        <div className="focus-pulse"><MarketPulseBar {...pulse} imbalance={imbalance} /></div>
+        <DivergenceBanner divergence={currentPressureDivergence} />
+        <div className="focus-advanced-link">
+          <span>ORDER FLOW · FOOTPRINT · PROFILES · SPOOFING · ICEBERG</span>
+        <button onClick={() => { setFocusPreviewOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>RETURN TO ORIGINAL DASHBOARD <ArrowDownUp size={12} /></button>
+        </div>
+      </section>
+      <aside className="focus-right">
+        <div className="focus-right-tabs" role="tablist" aria-label="Execution data panels">
+          <button role="tab" aria-selected={rightPanelTab === 'book'} className={rightPanelTab === 'book' ? 'active' : ''} onClick={() => setRightPanelTab('book')}>ORDERBOOK</button>
+          <button role="tab" aria-selected={rightPanelTab === 'flow'} className={rightPanelTab === 'flow' ? 'active' : ''} onClick={() => setRightPanelTab('flow')}>FLOW TAPE</button>
+          <button role="tab" aria-selected={rightPanelTab === 'plan'} className={rightPanelTab === 'plan' ? 'active' : ''} onClick={() => setRightPanelTab('plan')}>PLAN</button>
+        </div>
+        <div className="focus-right-content">
+          {rightPanelTab === 'book' && <>
+            <Orderbook {...{ bids, asks }} />
+            <Panel title="LIVE DEPTH" hint="Visible Binance futures depth; displayed size can change or be cancelled."><Heatmap {...{ bids, asks, price }} /></Panel>
+          </>}
+          {rightPanelTab === 'flow' && <>
+            <div id="recent-tape"><Tape trades={trades} /></div>
+            <HeavyFlow trades={trades} liquidations={liquidations} />
+          </>}
+          {rightPanelTab === 'plan' && <div id="risk-execution"><RiskCalculator price={price} levels={riskLevels} onChange={setRiskLevels} /></div>}
+        </div>
+      </aside>
+      <footer className="focus-footer">
+        <span><i className={`focus-footer-dot ${status}`} /> BINANCE PUBLIC DATA</span>
+        <span>LATENCY <b>{status === 'connected' && latencyMs != null ? `~${Math.round(latencyMs)} ms` : '—'}</b></span>
+        <span>OPEN INTEREST <b>{compact(pulse.openInterest)}</b></span>
+        <span>FUNDING <b>{pulse.fundingRate == null ? '—' : `${(pulse.fundingRate * 100).toFixed(4)}%`}</b></span>
+        <span>NO AUTO EXECUTION</span>
+      </footer>
+    </div>
+      </>}
+    </details>
     <div className="workspace">
       <TerminalOverview expanded={overviewExpanded} onToggle={() => setOverviewExpanded((value) => !value)} onExplore={exploreLiveChart} />
       <div className="terminal-body">
@@ -1655,7 +1802,7 @@ function AppShell() {
                 </div>
               </div>
               <div className="flow-module-subtitle">OHLC price action · volume profile / POC · DOM liquidity walls</div>
-              <TradeSetupCard setup={trapToTrigger} />
+              <TradeSetupCard setup={trapToTrigger} confluence={setupConfluence} />
                    <CandleChart symbol={symbol} candles={candles} compactMode={compactMode} interval={interval} bids={bids} asks={asks} trades={trades} aggressiveFlow={aggressiveFlow} tradeFeedMode={tradeFeedMode} quoteAsset={quoteAsset} levelExecutions={levelExecutions} price={price} divergences={divergences} events={events} absorptionZones={indicatorVisibility.absorptionZones ? absorptionAnalysis.zones : []} icebergAlerts={indicatorVisibility.icebergOrders ? icebergAlerts : []} visibility={indicatorVisibility} poiLimitOverlay={poiLimitOverlay} onLimitBoxValues={publishLimitBoxValues} hoveredTime={hoveredTime} onHover={setHoveredTime} onPan={panChart} onZoom={zoomChart} riskLevels={riskLevels} onRiskChange={setRiskLevels} visibleStart={effectiveStart} visibleEnd={effectiveEnd} scaleMode="linear" autoFit />
               <PoiDepthLimitBadgesOverlay
                 enabled={showPoiDepthBadges && poiLimitOverlay && indicatorVisibility.liquidityWalls}
@@ -1684,7 +1831,7 @@ function AppShell() {
               <FlowReadout candles={candles} kind="direction" />
             </Panel>
              <Panel id="footprint-cluster" title="LIVE BID / ASK FOOTPRINT & CLUSTER CHART" hint="Per-price bid-hit and ask-lift volumes aggregated from Binance public aggTrade prints. Price levels without captured trade data remain blank; older candle OHLC is not used to invent clusters.">
-               <FootprintClusterChart symbol={symbol} interval={interval} candles={candles} trades={tradeHistory} feedMode={tradeFeedMode} tradeHistoryStatus={tradeHistoryStatus} tradeHistoryMessage={tradeHistoryMessage} tickSize={priceTickSize} />
+               <FootprintClusterChart symbol={symbol} interval={interval} candles={candles} trades={tradeHistory} feedMode={tradeFeedMode} tradeHistoryStatus={tradeHistoryStatus} tradeHistoryMessage={tradeHistoryMessage} contractType={contractType} quoteAsset={quoteAsset} contractSize={currentSymbolInfo?.contractSize ?? null} tickSize={priceTickSize} />
              </Panel>
              <Panel id="market-profile" title="TPO / COMPOSITE / DYNAMIC PROFILE" hint="Time-at-price TPOs, combined session volume and configurable rolling profiles. Values are estimated from available candle OHLC ranges.">
                <MarketProfilePanel candles={candles} symbol={symbol} />
