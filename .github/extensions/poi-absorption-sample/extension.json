@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "initialization": "module",
+  "canvases": [
+    {
+      "id": "cryptosphere-poi-absorption-sample",
+      "displayName": "POI Absorption Sample",
+      "description": "Full-chart visual sample for live resistance and support absorption at POI levels.",
+      "actions": [
+        {
+          "name": "set_side",
+          "description": "Switch the sample between resistance and support absorption.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "side": {
+                "type": "string",
+                "enum": ["ask", "bid"]
+              }
+            },
+            "required": ["side"]
+          }
+        }
+      ]
+    }
+  ]
+}

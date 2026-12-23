@@ -1881,7 +1881,7 @@ function AppShell() {
       </div>
     </div>
     <footer className="disclaimer"><span><Sun size={13} /> Public market data only</span><span>Analytics, not financial advice. Binance streams can disconnect or arrive delayed. No execution, account, or private endpoints are used.</span><span className="footer-brand">CryptoSphere OrdeFlow Terminal / v0.1</span></footer>
-    <AbsorptionShieldOverlay enabled={poiLimitOverlay && contractType === 'usdt-m'} showWatchBadges={showPoiWatchBadges} candles={candles} visibleStart={effectiveStart} visibleEnd={effectiveEnd} compactMode={compactMode} currentPrice={price} pois={absorptionShield.pois} states={absorptionShield.states} />
+    <AbsorptionShieldOverlay enabled={poiLimitOverlay && contractType === 'usdt-m'} showWatchBadges={showPoiWatchBadges} candles={candles} visibleStart={effectiveStart} visibleEnd={effectiveEnd} compactMode={compactMode} currentPrice={price} pois={absorptionShield.pois} states={absorptionShield.states} bids={bids} asks={asks} trades={trades} />
   </main>;
 }
 

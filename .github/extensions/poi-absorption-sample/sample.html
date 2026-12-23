@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>POI Absorption Sample</title>
+  <style>
+    :root {
+      --bg:#07101b; --panel:#0d1826; --grid:#1b2a3a; --text:#edf4f1;
+      --muted:#8ea0a6; --green:#2ce2ad; --red:#ff5575;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,Segoe UI,Arial,sans-serif}
+    .topbar{height:46px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;border-bottom:1px solid #1b2a3a;background:#0c1622}
+    .title{font-size:16px;font-weight:800;letter-spacing:.02em}.title small{color:#9cb1b7;font-size:10px;border:1px solid #263a48;padding:5px 8px;border-radius:4px;margin-left:10px}
+    .controls{display:flex;gap:8px}.controls button{border:1px solid #294153;background:#101e2b;color:#adc0c4;border-radius:4px;padding:7px 10px;font-size:10px;font-weight:800;cursor:pointer}.controls button.active{color:white;border-color:#57a991;background:#15382f}
+    .chart{position:relative;height:calc(100vh - 46px);min-height:720px;overflow:hidden;background:
+      linear-gradient(rgba(42,62,79,.22) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(42,62,79,.16) 1px,transparent 1px),#09131f;background-size:100% 54px,76px 100%,auto}
+    .chart::before{content:"";position:absolute;right:0;top:0;bottom:0;width:86px;border-left:1px solid #1b2a3a;background:#0b1622}
+    .price-scale{position:absolute;right:10px;top:0;bottom:0;width:68px;display:flex;flex-direction:column;justify-content:space-around;color:#91a1a8;font:12px ui-monospace,monospace}
+    .depth{position:absolute;right:86px;top:0;bottom:0;width:10px;background:linear-gradient(90deg,transparent,rgba(255,73,104,.16))}
+    .poi-line{position:absolute;left:0;right:86px;border-top:1px dashed #8da3a0;top:212px}
+    .poi-label{position:absolute;left:24px;top:192px;padding:8px 12px;background:rgba(23,34,43,.94);border:1px solid #40525a;border-radius:4px;color:#bdcbc8;font:700 11px ui-monospace,monospace}
+    .candles{position:absolute;left:28px;right:118px;top:260px;bottom:46px}
+    .candle{position:absolute;width:18px}.wick{position:absolute;left:8px;width:1.5px;height:100%;background:#72dbaa}.body{position:absolute;left:3px;width:12px;border-radius:1px}
+    .candle.up .body{background:#32c99a}.candle.down .body{background:#e95a67}.candle.down .wick{background:#f04a5e}
+    .c1{left:2%;top:235px;height:110px}.c2{left:8%;top:205px;height:120px}.c3{left:14%;top:185px;height:130px}.c4{left:20%;top:220px;height:100px}.c5{left:26%;top:180px;height:125px}.c6{left:32%;top:150px;height:110px}.c7{left:38%;top:128px;height:118px}.c8{left:44%;top:95px;height:105px}.c9{left:50%;top:72px;height:108px}.c10{left:56%;top:48px;height:102px}.c11{left:62%;top:-5px;height:125px}.c12{left:68%;top:-35px;height:112px}.c13{left:74%;top:-55px;height:105px}.c14{left:80%;top:-76px;height:94px}.c15{left:86%;top:-15px;height:115px}
+    .card{position:absolute;width:268px;height:104px;border-radius:10px;padding:13px 16px;z-index:5}
+    .card.passive{left:520px;top:86px;border:1px solid rgba(255,91,119,.9);background:rgba(82,19,29,.92);box-shadow:0 8px 18px rgba(0,0,0,.35)}
+    .card.aggressive{left:625px;top:360px;border:1px solid rgba(65,224,189,.9);background:rgba(7,56,52,.92);box-shadow:0 8px 18px rgba(0,0,0,.35)}
+    .card.support.passive{border-color:rgba(65,224,189,.9);background:rgba(7,56,52,.92)}.card.support.aggressive{border-color:rgba(255,91,119,.9);background:rgba(82,19,29,.92)}
+    .kicker{font:800 11px ui-monospace,monospace;letter-spacing:.06em;color:#ff8295}.support .kicker,.aggressive:not(.support) .kicker{color:#69e1bb}.support.aggressive .kicker{color:#ff8295}
+    .amount{display:block;margin-top:10px;font-size:27px;font-weight:850;letter-spacing:-.02em}
+    .status{display:block;margin-top:5px;color:#9fb4b0;font:700 11px ui-monospace,monospace}
+    .bar{position:absolute;left:16px;right:16px;bottom:12px;height:7px;border-radius:4px;background:rgba(174,190,186,.18);overflow:hidden}.bar i{display:block;height:100%;width:82%;background:#ff506f;box-shadow:0 0 6px rgba(255,80,111,.7)}
+    .aggressive:not(.support) .bar i{width:18%;background:#55dfb5}.support .bar i{width:82%;background:#55dfb5}.support.aggressive .bar i{width:18%;background:#ff506f}
+    .rejection{position:absolute;left:758px;top:196px;display:flex;align-items:center}.rejection i{display:block;width:1px;height:54px;background:#ff5575;box-shadow:0 0 7px #ff5575}.rejection span{margin-left:8px;padding:8px 11px;border:1px solid rgba(255,85,117,.7);border-radius:4px;background:rgba(65,21,29,.94);color:#ff8295;font:800 11px ui-monospace,monospace;letter-spacing:.05em}
+    .rejection.support i{background:#2ce2ad;box-shadow:0 0 7px #2ce2ad}.rejection.support span{border-color:rgba(44,226,173,.7);background:rgba(10,49,40,.94);color:#69e1bb}
+    .summary{position:absolute;left:690px;top:510px;width:270px;height:120px;padding:13px 14px;border:1px solid #496078;border-radius:8px;background:rgba(17,27,42,.96);font:700 11px ui-monospace,monospace;color:#dbe5e2;line-height:1.75;box-shadow:0 8px 18px rgba(0,0,0,.35)}
+    .summary strong{display:block;color:#f4f7f6;margin-bottom:3px}
+    .ask-wall{position:absolute;right:92px;top:174px;width:86px;height:92px;background:repeating-linear-gradient(0deg,rgba(255,78,107,.72) 0 9px,rgba(255,78,107,.18) 9px 15px);border-left:1px solid #ff5575;box-shadow:-6px 0 18px rgba(255,85,117,.15)}
+    .bid-wall{position:absolute;right:92px;top:500px;width:86px;height:92px;background:repeating-linear-gradient(0deg,rgba(44,226,173,.72) 0 9px,rgba(44,226,173,.18) 9px 15px);border-left:1px solid #2ce2ad;box-shadow:-6px 0 18px rgba(44,226,173,.15)}
+  </style>
+</head>
+<body>
+  <div class="topbar"><div class="title">CRYPTOSPHERE <span style="color:#7fd7bd">/</span> ORDER FLOW TERMINAL <small>POI MONITOR · BTCUSDT</small></div><div class="controls"><button id="ask" class="active">ASK / RESISTANCE</button><button id="bid">BID / SUPPORT</button></div></div>
+  <main class="chart">
+    <div class="poi-line"></div><div class="poi-label" id="poiLabel">POI / ORDER BLOCK (RESISTANCE) · $102,450</div>
+    <div class="ask-wall" id="wall"></div>
+    <div class="candles">
+      <div class="candle up c1"><i class="wick"></i><i class="body" style="top:28px;height:52px"></i></div><div class="candle down c2"><i class="wick"></i><i class="body" style="top:32px;height:58px"></i></div>
+      <div class="candle up c3"><i class="wick"></i><i class="body" style="top:38px;height:54px"></i></div><div class="candle down c4"><i class="wick"></i><i class="body" style="top:20px;height:48px"></i></div>
+      <div class="candle up c5"><i class="wick"></i><i class="body" style="top:32px;height:66px"></i></div><div class="candle up c6"><i class="wick"></i><i class="body" style="top:24px;height:63px"></i></div>
+      <div class="candle up c7"><i class="wick"></i><i class="body" style="top:20px;height:72px"></i></div><div class="candle up c8"><i class="wick"></i><i class="body" style="top:18px;height:67px"></i></div>
+      <div class="candle up c9"><i class="wick"></i><i class="body" style="top:14px;height:70px"></i></div><div class="candle down c10"><i class="wick"></i><i class="body" style="top:22px;height:58px"></i></div>
+      <div class="candle up c11"><i class="wick"></i><i class="body" style="top:18px;height:82px"></i></div><div class="candle down c12"><i class="wick"></i><i class="body" style="top:26px;height:60px"></i></div>
+      <div class="candle up c13"><i class="wick"></i><i class="body" style="top:12px;height:64px"></i></div><div class="candle down c14"><i class="wick"></i><i class="body" style="top:20px;height:50px"></i></div>
+      <div class="candle up c15"><i class="wick"></i><i class="body" style="top:24px;height:68px"></i></div>
+    </div>
+    <div class="card passive" id="passive"><span class="kicker" id="passiveKicker">PASSIVE SELL LIMITS (ASK WALL)</span><strong class="amount" id="passiveAmount">$8,500,000</strong><span class="status" id="passiveStatus">Status: ABSORBING [82%]</span><div class="bar"><i></i></div></div>
+    <div class="card aggressive" id="aggressive"><span class="kicker" id="aggressiveKicker">AGGRESSIVE MARKET BUYS (TAPPING)</span><strong class="amount" id="aggressiveAmount">$1,820,000</strong><span class="status" id="aggressiveStatus">Status: EXHAUSTED [18%]</span><div class="bar"><i></i></div></div>
+    <div class="rejection" id="rejection"><i></i><span id="rejectionText">REJECTION</span></div>
+    <div class="summary" id="summary"><strong>5S TICK SUMMARY (TICK 4/5)</strong><span id="summaryLine1">• Sell Limits: $8.50M (Heavy Wall)</span><br><span id="summaryLine2">• Aggressive Buys: $1.82M</span><br><span id="summaryLine3">• Absorption: 82% (Buyer Exhausted)</span><br><span id="summaryLine4">• Price Action: Rejected at POI</span></div>
+    <div class="price-scale"><span>$102,460</span><span>$102,454</span><span>$102,450</span><span>$102,446</span><span>$102,440</span><span>$102,436</span><span>$102,430</span></div>
+  </main>
+  <script>
+    const ask = document.getElementById('ask'), bid=document.getElementById('bid');
+    async function setSide(side){
+      if (location.protocol === 'http:' || location.protocol === 'https:') {
+        await fetch('/api/side',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({side})}).catch(()=>{});
+      }
+      const support=side==='bid';
+      ask.classList.toggle('active',!support);bid.classList.toggle('active',support);
+      document.getElementById('passive').classList.toggle('support',support);document.getElementById('aggressive').classList.toggle('support',support);document.getElementById('rejection').classList.toggle('support',support);
+      document.getElementById('poiLabel').textContent=support?'POI / FVG (SUPPORT) · $101,824':'POI / ORDER BLOCK (RESISTANCE) · $102,450';
+      document.getElementById('passiveKicker').textContent=support?'PASSIVE BUY LIMITS (BID WALL)':'PASSIVE SELL LIMITS (ASK WALL)';
+      document.getElementById('passiveAmount').textContent=support?'$7,260,000':'$8,500,000';
+      document.getElementById('passiveStatus').textContent=support?'Status: SUPPORTING [79%]':'Status: ABSORBING [82%]';
+      document.getElementById('aggressiveKicker').textContent=support?'AGGRESSIVE MARKET SELLS (HITTING)':'AGGRESSIVE MARKET BUYS (TAPPING)';
+      document.getElementById('aggressiveAmount').textContent=support?'$1,640,000':'$1,820,000';
+      document.getElementById('aggressiveStatus').textContent=support?'Status: EXHAUSTED [21%]':'Status: EXHAUSTED [18%]';
+      document.getElementById('rejectionText').textContent=support?'SUPPORT':'REJECTION';
+      document.getElementById('summaryLine1').textContent=support?'• Buy Limits: $7.26M (Heavy Support)':'• Sell Limits: $8.50M (Heavy Wall)';
+      document.getElementById('summaryLine2').textContent=support?'• Aggressive Sells: $1.64M':'• Aggressive Buys: $1.82M';
+      document.getElementById('summaryLine3').textContent=support?'• Absorption: 79% (Seller Exhausted)':'• Absorption: 82% (Buyer Exhausted)';
+      document.getElementById('summaryLine4').textContent=support?'• Price Action: Supported at POI':'• Price Action: Rejected at POI';
+    }
+    ask.onclick=()=>setSide('ask');bid.onclick=()=>setSide('bid');
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      fetch('/api/state').then(r=>r.json()).then(s=>setSide(s.side)).catch(()=>{});
+    }
+  </script>
+</body>
+</html>

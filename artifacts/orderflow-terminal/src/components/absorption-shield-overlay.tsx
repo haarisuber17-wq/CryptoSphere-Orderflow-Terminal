@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Candle } from "@/hooks/use-binance-market";
+import type { Candle, DepthLevel, Trade } from "@/hooks/use-binance-market";
 import type {
   AbsorptionState,
   ActiveAbsorptionPoi,
@@ -16,6 +16,9 @@ type Props = {
   currentPrice: number | null;
   pois: readonly ActiveAbsorptionPoi[];
   states: ReadonlyMap<string, AbsorptionState>;
+  bids: readonly DepthLevel[];
+  asks: readonly DepthLevel[];
+  trades: readonly Trade[];
 };
 
 type Rect = { x: number; y: number; width: number; height: number };
@@ -127,6 +130,14 @@ function availableLineSegments(
   return segments;
 }
 
+function formatUsd(value: number) {
+  if (!Number.isFinite(value) || value <= 0) return "$0";
+  if (value >= 1e9) return `$${(value / 1e9).toFixed(2)}B`;
+  if (value >= 1e6) return `$${(value / 1e6).toFixed(2)}M`;
+  if (value >= 1e3) return `$${(value / 1e3).toFixed(1)}K`;
+  return `$${Math.round(value).toLocaleString("en-US")}`;
+}
+
 export default function AbsorptionShieldOverlay({
   enabled,
   showWatchBadges,
@@ -137,6 +148,9 @@ export default function AbsorptionShieldOverlay({
   currentPrice,
   pois,
   states,
+  bids,
+  asks,
+  trades,
 }: Props) {
   const height = compactMode ? 300 : 385;
   const visibleCandles = useMemo(
@@ -279,29 +293,7 @@ export default function AbsorptionShieldOverlay({
         const by = priceToY(b.poi.side === "bid" ? b.poi.zoneLow : b.poi.zoneHigh);
         return ay - by || a.poi.key.localeCompare(b.poi.key);
       });
-    const latestPrice =
-      currentPrice != null && Number.isFinite(currentPrice)
-        ? currentPrice
-        : visibleCandles[visibleCandles.length - 1]?.close ?? 0;
-    const watchPois = entries
-      .filter(
-        (entry) =>
-          entry.mode === "watching" &&
-          (entry.poi.side === "bid"
-            ? entry.poi.zoneLow <= latestPrice
-            : entry.poi.zoneHigh >= latestPrice),
-      )
-      .sort(
-        (a, b) =>
-          Number(b.poi.kind === "depth-wall") -
-            Number(a.poi.kind === "depth-wall") ||
-          Math.abs(a.poi.price - latestPrice) -
-            Math.abs(b.poi.price - latestPrice) ||
-          b.poi.createdAt - a.poi.createdAt,
-      )
-      .slice(0, 8);
-
-    for (const { poi, state, mode } of [...activeSignals, ...watchPois]) {
+    for (const { poi, state, mode } of activeSignals) {
       const outsideOffset = Math.max(
         (poi.zoneHigh - poi.zoneLow) * 0.08,
         poi.price * 0.00002,
@@ -343,22 +335,63 @@ export default function AbsorptionShieldOverlay({
       >
         {layouts.map(({ poi, state, mode, lineY, lineSegments, badge }) => {
           const direction = poi.side === "bid" ? "bid" : "ask";
-          const label =
-            mode === "watching"
-              ? `POI WATCH • ${direction.toUpperCase()}`
-              : `ABSORBED • ${state.multiplier.toFixed(1)}x • ${
-                  direction === "bid" ? "BID TRAP" : "ASK TRAP"
-                }`;
+          const levels = direction === "bid" ? bids : asks;
+          const passiveNotional = levels.reduce((total, level) => {
+            if (
+              level.side !== poi.side ||
+              level.price < poi.zoneLow ||
+              level.price > poi.zoneHigh ||
+              !Number.isFinite(level.qty) ||
+              level.qty <= 0
+            ) return total;
+            return total + level.price * level.qty;
+          }, 0);
+          const now = Date.now();
+          const aggressiveNotional = trades.reduce((total, trade) => {
+            if (
+              trade.time < now - 5_000 ||
+              trade.time > now ||
+              trade.price < poi.zoneLow ||
+              trade.price > poi.zoneHigh ||
+              (direction === "ask" ? trade.side !== "buy" : trade.side !== "sell")
+            ) return total;
+            const notional = Number.isFinite(trade.notional) && trade.notional > 0
+              ? trade.notional
+              : trade.price * trade.qty;
+            return total + (Number.isFinite(notional) ? notional : 0);
+          }, 0);
+          const absorptionPercent = passiveNotional > 0
+            ? Math.round(Math.max(1, Math.min(99, 100 - (aggressiveNotional / passiveNotional) * 100)))
+            : Math.round(Math.max(1, Math.min(99, Math.max(50, state.multiplier * 28))));
+          const exhaustedPercent = Math.max(1, 100 - absorptionPercent);
+          const passiveLabel = direction === "ask" ? "PASSIVE SELL LIMITS (ASK WALL)" : "PASSIVE BUY LIMITS (BID WALL)";
+          const aggressiveLabel = direction === "ask" ? "AGGRESSIVE MARKET BUYS (TAPPING)" : "AGGRESSIVE MARKET SELLS (HITTING)";
+          const passiveStatus = direction === "ask" ? "ABSORBING" : "SUPPORTING";
+          const aggressiveStatus = direction === "ask" ? "EXHAUSTED" : "EXHAUSTED";
+          const poiLabel = `POI / ${poi.kind === "fvg" ? "FVG" : poi.kind === "depth-wall" ? "LIQUIDITY WALL" : "ORDER BLOCK"} (${direction === "ask" ? "RESISTANCE" : "SUPPORT"}) · $${poi.price.toLocaleString("en-US", { maximumFractionDigits: poi.price >= 1000 ? 2 : 4 })}`;
+          const passiveCardX = direction === "ask" ? 310 : 310;
+          const passiveCardY = Math.max(
+            PAD.t + 8,
+            Math.min(height - PAD.b - 118, direction === "ask" ? lineY - 132 : lineY + 26),
+          );
+          const aggressiveCardX = 420;
+          const aggressiveCardY = Math.max(
+            PAD.t + 8,
+            Math.min(height - PAD.b - 118, direction === "ask" ? lineY + 34 : lineY - 132),
+          );
+          const summaryY = Math.max(PAD.t + 8, Math.min(height - PAD.b - 112, lineY + (direction === "ask" ? 180 : -42)));
+          const summaryX = 430;
           const bias =
             direction === "bid"
-              ? "SELLERS TRAPPED / UPSIDE REVERSAL BIAS"
-              : "BUYERS TRAPPED / DOWNSIDE REVERSAL BIAS";
+              ? "BUYERS ABSORBING SELLERS / UPSIDE REVERSAL BIAS"
+              : "SELLERS ABSORBING BUYERS / DOWNSIDE REVERSAL BIAS";
           return (
             <g
               key={poi.key}
               className={`absorption-shield ${direction} ${mode}${
                 state.refilling ? " refilling" : ""
               }`}
+              data-poi-key={poi.key}
             >
               <title>{bias}</title>
               {lineSegments.map((segment, index) => (
@@ -371,25 +404,50 @@ export default function AbsorptionShieldOverlay({
                   className="absorption-shield-line"
                 />
               ))}
-              {badge && (mode !== "watching" || showWatchBadges) && (
-                <g className="absorption-shield-badge">
-                  <rect
-                    className="absorption-shield-pill"
-                    x={badge.x}
-                    y={badge.y}
-                    width={badge.width}
-                    height={badge.height}
-                    rx="7"
-                  />
-                  <text
-                    className="absorption-shield-label"
-                    x={badge.x + 9}
-                    y={badge.y + 15.5}
-                  >
-                    {label}
-                  </text>
+              <g className="poi-absorption-poi-label">
+                <rect x="10" y={Math.max(PAD.t + 1, lineY - 12)} width={poiLabel.length * 7.2 + 16} height="24" rx="3" />
+                <text x="18" y={Math.max(PAD.t + 14, lineY + 4)}>{poiLabel}</text>
+              </g>
+              {direction === "ask" && (
+                <g className="poi-absorption-rejection">
+                  <line x1="592" x2="592" y1={lineY - 22} y2={lineY + 22} />
+                  <path d={`M592 ${lineY - 2}l-12 10h24z`} />
+                  <rect x="600" y={lineY - 10} width="86" height="24" rx="3" />
+                  <text x="611" y={lineY + 6}>REJECTION</text>
                 </g>
               )}
+              {direction === "bid" && (
+                <g className="poi-absorption-rejection bid">
+                  <line x1="592" x2="592" y1={lineY - 22} y2={lineY + 22} />
+                  <path d={`M592 ${lineY + 2}l-12 -10h24z`} />
+                  <rect x="600" y={lineY - 10} width="86" height="24" rx="3" />
+                  <text x="611" y={lineY + 6}>SUPPORT</text>
+                </g>
+              )}
+              <g className={`poi-absorption-card passive ${direction}`}>
+                <rect x={passiveCardX} y={passiveCardY} width="240" height="98" rx="9" />
+                <text className="poi-absorption-kicker" x={passiveCardX + 14} y={passiveCardY + 24}>{passiveLabel}</text>
+                <text className="poi-absorption-value" x={passiveCardX + 14} y={passiveCardY + 54}>{formatUsd(passiveNotional)}</text>
+                <text className="poi-absorption-status" x={passiveCardX + 14} y={passiveCardY + 76}>Status: {passiveStatus} [{absorptionPercent}%]</text>
+                <rect className="poi-absorption-track" x={passiveCardX + 14} y={passiveCardY + 82} width="212" height="7" rx="3" />
+                <rect className="poi-absorption-progress" x={passiveCardX + 14} y={passiveCardY + 82} width={212 * absorptionPercent / 100} height="7" rx="3" />
+              </g>
+              <g className={`poi-absorption-card aggressive ${direction}`}>
+                <rect x={aggressiveCardX} y={aggressiveCardY} width="240" height="98" rx="9" />
+                <text className="poi-absorption-kicker" x={aggressiveCardX + 14} y={aggressiveCardY + 24}>{aggressiveLabel}</text>
+                <text className="poi-absorption-value" x={aggressiveCardX + 14} y={aggressiveCardY + 54}>{formatUsd(aggressiveNotional)}</text>
+                <text className="poi-absorption-status" x={aggressiveCardX + 14} y={aggressiveCardY + 76}>Status: {aggressiveStatus} [{exhaustedPercent}%]</text>
+                <rect className="poi-absorption-track" x={aggressiveCardX + 14} y={aggressiveCardY + 82} width="212" height="7" rx="3" />
+                <rect className="poi-absorption-progress" x={aggressiveCardX + 14} y={aggressiveCardY + 82} width={212 * exhaustedPercent / 100} height="7" rx="3" />
+              </g>
+              <g className={`poi-absorption-summary ${direction}`}>
+                <rect x={summaryX} y={summaryY} width="230" height="112" rx="8" />
+                <text className="poi-absorption-summary-title" x={summaryX + 12} y={summaryY + 22}>5S TICK SUMMARY (TICK 4/5)</text>
+                <text x={summaryX + 12} y={summaryY + 43}>• {direction === "ask" ? "Sell" : "Buy"} Limits: {formatUsd(passiveNotional)} ({direction === "ask" ? "Heavy Wall" : "Heavy Support"})</text>
+                <text x={summaryX + 12} y={summaryY + 60}>• {direction === "ask" ? "Aggressive Buys" : "Aggressive Sells"}: {formatUsd(aggressiveNotional)}</text>
+                <text x={summaryX + 12} y={summaryY + 77}>• Absorption: {absorptionPercent}% ({direction === "ask" ? "Buyer Exhausted" : "Seller Exhausted"})</text>
+                <text x={summaryX + 12} y={summaryY + 94}>• Price Action: {direction === "ask" ? "Rejected" : "Supported"} at POI</text>
+              </g>
             </g>
           );
         })}
