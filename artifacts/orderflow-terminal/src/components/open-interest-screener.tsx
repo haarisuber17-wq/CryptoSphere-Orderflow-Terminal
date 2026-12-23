@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDownUp, Search } from 'lucide-react';
-import type { ContractType, OpenInterestMarket, SymbolInfo } from '@/hooks/use-binance-market';
-import { useOpenInterest } from '@/hooks/use-binance-market';
+import type { ContractType, OpenInterestFeed, OpenInterestMarket, SymbolInfo } from '@/hooks/use-binance-market';
 
 type OpenInterestFilter = 'ALL' | 'RISING' | 'FALLING';
 type OpenInterestSort = 'value' | 'change' | 'symbol';
@@ -30,8 +29,7 @@ function OpenInterestRow({ market, rank, contractType, selected, onSelect }: { m
   </button>;
 }
 
-export default function OpenInterestScreener({ symbols, contractType, selected, onSelect }: { symbols: SymbolInfo[]; contractType: ContractType; selected: string; onSelect: (symbol: string) => void }) {
-  const { markets, feed } = useOpenInterest(symbols, contractType);
+export default function OpenInterestScreener({ symbols, contractType, selected, onSelect, markets, feed }: { symbols: SymbolInfo[]; contractType: ContractType; selected: string; onSelect: (symbol: string) => void; markets: OpenInterestMarket[]; feed: OpenInterestFeed }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<OpenInterestFilter>('ALL');
   const [sort, setSort] = useState<OpenInterestSort>('value');

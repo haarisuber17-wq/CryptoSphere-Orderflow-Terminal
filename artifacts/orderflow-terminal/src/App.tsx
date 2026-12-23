@@ -22,7 +22,7 @@ import SpoofingDetectionPanel from '@/components/spoofing-detection-panel';
 import VolumeProfile3D from '@/components/volume-profile-3d';
 import type { IcebergAlert } from '@/hooks/use-iceberg-engine';
 import { useAbsorptionShield } from '@/hooks/useAbsorptionShield';
-import { useBinanceMarket, useMarketPulse, usePerpetualSymbols, type AggressiveTradeFlow, type Candle, type ContractType, type DepthLevel, type LevelExecution, type Liquidation, type MarketStatus, type SymbolInfo, type Trade, type TradeFeedMode } from '@/hooks/use-binance-market';
+import { useBinanceMarket, useMarketPulse, useOpenInterest, usePerpetualSymbols, type AggressiveTradeFlow, type Candle, type ContractType, type DepthLevel, type LevelExecution, type Liquidation, type MarketStatus, type SymbolInfo, type Trade, type TradeFeedMode } from '@/hooks/use-binance-market';
 import { usePerpetualBias } from '@/hooks/use-perpetual-bias';
 import { detectTrapToTriggerSetup } from '@/lib/trapToTrigger';
 import { evaluateSetupConfluence } from '@/lib/setupConfluence';
@@ -1515,6 +1515,7 @@ function AppShell() {
   const previousDivergenceTypeRef = useRef<{ scope: string; type: DivergenceType | null }>({ scope: '', type: null });
   const seenDivergenceKeysRef = useRef<{ scope: string; keys: Set<string> }>({ scope: '', keys: new Set() });
   const { symbols } = usePerpetualSymbols(contractType);
+  const openInterestData = useOpenInterest(symbols, contractType);
   const currentSymbolInfo = symbols.find((item) => item.symbol === symbol);
   const quoteAsset = currentSymbolInfo?.quoteAsset ?? (contractType === 'usdt-m' ? 'USDT' : 'USD');
   const { candles, bids, asks, depthChanges, trades, tradeHistory, tradeHistoryStatus, tradeHistoryMessage, aggressiveFlow, tradeFeedMode, tradeFeedError, levelExecutions, liquidations, price, change, quoteVolume, status, lastMessageAt, latencyMs, reconnect } = useBinanceMarket(symbol, interval, paused, contractType, currentSymbolInfo?.contractSize ?? null);
@@ -1755,8 +1756,8 @@ function AppShell() {
         <div className="main-grid">
           <div className="left-column flow-panel-stack">
              <MemoVolumeScreener symbols={symbols} selected={symbol} onSelect={selectSymbol} />
-             <MemoOpenInterestScreener symbols={symbols} contractType={contractType} selected={symbol} onSelect={selectSymbol} />
-             <MemoMoveRadar symbols={symbols} contractType={contractType} selected={symbol} onSelect={selectSymbol} />
+             <MemoOpenInterestScreener symbols={symbols} contractType={contractType} selected={symbol} onSelect={selectSymbol} markets={openInterestData.markets} feed={openInterestData.feed} />
+             <MemoMoveRadar symbols={symbols} contractType={contractType} selected={symbol} onSelect={selectSymbol} openInterestMarkets={openInterestData.markets} />
              <MultiTimeframeBias />
              <IndicatorControlPanel visibility={indicatorVisibility} onChange={toggleIndicator} />
             <PoiLiveRead

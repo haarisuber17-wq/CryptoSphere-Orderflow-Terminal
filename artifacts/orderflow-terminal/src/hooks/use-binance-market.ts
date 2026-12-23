@@ -26,6 +26,7 @@ export type OpenInterestMarket = {
   openInterest: number;
   openInterestValue: number | null;
   change5m: number | null;
+  fundingRate: number | null;
   updatedAt: number;
 };
 export type OpenInterestFeed = {
@@ -987,6 +988,7 @@ export function useOpenInterest(symbols: SymbolInfo[], contractType: ContractTyp
       const signal = controller.signal;
       const updatedMarkets = new Map(marketsRef.current);
       const markPrices = new Map<string, number>();
+      const fundingRates = new Map<string, number | null>();
       let markPriceError: string | null = null;
       let rateLimited = false;
       let scanned = 0;
@@ -1010,7 +1012,11 @@ export function useOpenInterest(symbols: SymbolInfo[], contractType: ContractTyp
           } else {
             for (const item of payload as Array<Record<string, unknown>>) {
               const markPrice = Number(item.markPrice);
-              if (typeof item.symbol === 'string' && Number.isFinite(markPrice) && markPrice > 0) markPrices.set(item.symbol, markPrice);
+              const fundingRate = Number(item.lastFundingRate);
+              if (typeof item.symbol === 'string' && Number.isFinite(markPrice) && markPrice > 0) {
+                markPrices.set(item.symbol, markPrice);
+                fundingRates.set(item.symbol, Number.isFinite(fundingRate) ? fundingRate : null);
+              }
             }
             if (!markPrices.size) markPriceError = 'Binance mark-price snapshot contained no valid markets';
           }
@@ -1082,6 +1088,7 @@ export function useOpenInterest(symbols: SymbolInfo[], contractType: ContractTyp
             openInterest: result.value,
             openInterestValue: Number.isFinite(openInterestValue) ? openInterestValue : null,
             change5m: Number.isFinite(change5m) ? change5m : null,
+            fundingRate: fundingRates.get(result.item.symbol) ?? null,
             updatedAt: observedAt,
           });
         }
