@@ -1658,6 +1658,25 @@ body { background: #080b0d; color: #d7e0de; font-family: var(--app-font-sans); }
 .volume-profile-3d { position: absolute; z-index: 0; pointer-events: none; }
 .volume-profile-canvas { display: block; width: 100%; height: 100%; }
 .candle-svg { position: relative; z-index: 1; background: transparent; }
+.swing-flow-template path { fill: #f0b85b; }
+.swing-flow-template text {
+  fill: #f0c77e;
+  font: 700 7px var(--app-font-mono);
+  paint-order: stroke;
+  stroke: #081014;
+  stroke-linejoin: round;
+  stroke-width: 2.5px;
+}
+.swing-flow-signal.bid path { fill: #46d9b4; }
+.swing-flow-signal.ask path { fill: #ef6f6a; }
+.swing-flow-signal text {
+  fill: #e7f0ef;
+  font: 800 8px var(--app-font-mono);
+  paint-order: stroke;
+  stroke: #081014;
+  stroke-linejoin: round;
+  stroke-width: 3px;
+}
 .volume-profile-3d.is-ready ~ .candle-svg .profile-node { opacity: 0; }
 .chart-drawing-toolbar {
   position: absolute;

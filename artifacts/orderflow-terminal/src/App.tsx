@@ -21,13 +21,14 @@ import PoiDepthLimitBadgesOverlay from '@/components/poi-depth-limit-badges';
 import SpoofingDetectionPanel from '@/components/spoofing-detection-panel';
 import VolumeProfile3D from '@/components/volume-profile-3d';
 import type { IcebergAlert } from '@/hooks/use-iceberg-engine';
-import { useAbsorptionShield } from '@/hooks/useAbsorptionShield';
+import { buildActiveAbsorptionPois, useAbsorptionShield } from '@/hooks/useAbsorptionShield';
 import { useBinanceMarket, useMarketPulse, useOpenInterest, usePerpetualSymbols, type AggressiveTradeFlow, type Candle, type ContractType, type DepthLevel, type LevelExecution, type Liquidation, type MarketStatus, type SymbolInfo, type Trade, type TradeFeedMode } from '@/hooks/use-binance-market';
 import { usePerpetualBias } from '@/hooks/use-perpetual-bias';
 import { detectTrapToTriggerSetup } from '@/lib/trapToTrigger';
 import { evaluateSetupConfluence } from '@/lib/setupConfluence';
 import type { LimitBoxValues } from '@/types/limitBoxAlerts';
 import { analyzeAbsorption, buildSwingLiquidity, buildVolumeProfile, buildVwapBands, detectCurrentPressureDivergence, detectDivergences, detectFlowEvents, stackedImbalance, type AbsorptionZone, type Divergence, type DivergenceType, type FlowEvent, type PressureDivergenceSnapshot, type SwingLiquidity } from '@/utils/orderflow';
+import { analyzeSwingOrderFlow } from '@/utils/swing-orderflow';
 
 const timeframes = ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '1D', '1W', '1M'];
 const fmt = (value: number | null | undefined, digits = 2) => value == null || !Number.isFinite(value) ? '—' : value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -1061,6 +1062,10 @@ function formatAggressiveUsd(value: number) {
 }
 
 function CandleChart({ symbol, candles, compactMode, interval, bids, asks, trades, aggressiveFlow, tradeFeedMode, quoteAsset, levelExecutions, price, divergences, events, absorptionZones, icebergAlerts, visibility, poiLimitOverlay, onLimitBoxValues, hoveredTime, onHover, onPan, onZoom, riskLevels, onRiskChange, visibleStart, visibleEnd, scaleMode, autoFit }: { symbol: string; candles: Candle[]; compactMode: boolean; interval: string; bids: DepthLevel[]; asks: DepthLevel[]; trades: Trade[]; aggressiveFlow: AggressiveTradeFlow; tradeFeedMode: TradeFeedMode; quoteAsset: string; levelExecutions: LevelExecution[]; price: number | null; divergences: Divergence[]; events: FlowEvent[]; absorptionZones: AbsorptionZone[]; icebergAlerts: IcebergAlert[]; visibility: IndicatorVisibility; poiLimitOverlay: boolean; onLimitBoxValues: (values: { symbol: string; buy: number | null; sell: number | null }) => void; hoveredTime: number | null; onHover: (time: number | null) => void; onPan: (deltaBars: number) => void; onZoom: (delta: number) => void; riskLevels: RiskLevels; onRiskChange: (levels: RiskLevels) => void; visibleStart: number; visibleEnd: number; scaleMode: ChartScale; autoFit: boolean }) {
+  const swingFlowAnalysis = useMemo(
+    () => analyzeSwingOrderFlow(candles, buildActiveAbsorptionPois(candles), price),
+    [candles, price],
+  );
   const dragRef = useRef<{ pointerId: number; x: number; lastX: number; pinchDistance: number | null } | null>(null);
   const anchoredWallsRef = useRef<{ symbol: string; bid?: { price: number; initialQty: number }; ask?: { price: number; initialQty: number } }>({ symbol });
   const placedLabelsRef = useRef(new Map<string, OverlayLabel>());
@@ -1144,6 +1149,71 @@ function CandleChart({ symbol, candles, compactMode, interval, bids, asks, trade
     node.append(layer);
     return () => layer.remove();
   }, [asks, bids, candles, compactMode, levelExecutions, visibleEnd, visibleStart, visibility]);
+  useEffect(() => {
+    const nodes = document.querySelectorAll<SVGSVGElement>('.candle-svg');
+    const layers: SVGGElement[] = [];
+    const visible = candles.slice(visibleStart, visibleEnd);
+    const width = 900;
+    const height = compactMode ? 300 : 385;
+    const pad = { l: 8, r: 52, t: 64, b: 36 };
+    const min = visible.length ? Math.min(...visible.map((candle) => candle.low)) : 0;
+    const max = visible.length ? Math.max(...visible.map((candle) => candle.high)) : 0;
+    const span = max - min || 1;
+    const xStep = visible.length ? (width - pad.l - pad.r) / visible.length : 0;
+    const y = (value: number) => pad.t + ((max - value) / span) * (height - pad.t - pad.b);
+    const addMarker = (
+      layer: SVGGElement,
+      className: string,
+      time: number,
+      side: 'bid' | 'ask',
+      value: number,
+      label: string,
+      detail: string,
+    ) => {
+      const index = visible.findIndex((candle) => candle.time === time);
+      if (index < 0 || value < min || value > max) return;
+      const x = pad.l + index * xStep + xStep / 2;
+      const markerY = side === 'ask'
+        ? Math.max(pad.t + 8, y(value) - 13)
+        : Math.min(height - pad.b - 8, y(value) + 13);
+      const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      group.setAttribute('class', className);
+      group.setAttribute('pointer-events', 'none');
+      const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      arrow.setAttribute('d', side === 'ask'
+        ? `M ${x - 5} ${markerY - 5} L ${x + 5} ${markerY - 5} L ${x} ${markerY + 2} Z`
+        : `M ${x - 5} ${markerY + 5} L ${x + 5} ${markerY + 5} L ${x} ${markerY - 2} Z`);
+      const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+      title.textContent = detail;
+      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      text.setAttribute('x', String(x + 8));
+      text.setAttribute('y', String(markerY + 3));
+      text.textContent = label;
+      group.append(arrow, title, text);
+      layer.append(group);
+    };
+
+    nodes.forEach((node) => {
+      node.querySelector('.swing-orderflow-overlay-layer')?.remove();
+      const layer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      layer.setAttribute('class', 'swing-orderflow-overlay-layer');
+      const { signal } = swingFlowAnalysis;
+      if (signal) {
+        addMarker(
+          layer,
+          `swing-flow-signal ${signal.side}`,
+          signal.time,
+          signal.side,
+          signal.price,
+          signal.phase === 'forming' ? 'LIVE CANDIDATE · WAIT CLOSE' : 'CANDIDATE CLOSED',
+          `${signal.phase === 'forming' ? 'Forming' : 'Closed'} ${signal.side === 'ask' ? 'bearish' : 'bullish'} swing candidate. Only one candidate marker is shown. It made a new local extreme at a matching POI after a directional push, with volume pace ${signal.volumeRatio.toFixed(2)}x the full-candle 20-bar median and taker delta ${signal.deltaShare >= 0 ? '+' : ''}${Math.round(signal.deltaShare * 100)}% of volume; rejection wick ${Math.round(signal.rejectionWickShare * 100)}% of range. Compared with the confirmed swing candle at ${new Date(signal.referenceTime).toLocaleString()}. ${signal.phase === 'forming' ? 'Wait for this candle to close; the candidate can disappear before then.' : 'The candidate candle has closed, but the swing is not confirmed and the setup can fail.'} Binance kline delta is aggregate taker flow, not individual price-level bid/ask footprint data.`,
+        );
+      }
+      node.append(layer);
+      layers.push(layer);
+    });
+    return () => layers.forEach((layer) => layer.remove());
+  }, [candles, compactMode, swingFlowAnalysis, visibleEnd, visibleStart]);
   const width = 900; const height = compactMode ? 300 : 385; const pad = { l: 8, r: 52, t: 64, b: 36 };
   const visible = candles.slice(visibleStart, visibleEnd).map((candle) => ({ ...candle, largeBuyVolume: 0, largeSellVolume: 0 }));
   const min = visible.length ? Math.min(...visible.map((c) => c.low)) : 0; const max = visible.length ? Math.max(...visible.map((c) => c.high)) : 0; const span = max - min || 1; const xStep = visible.length ? (width - pad.l - pad.r) / visible.length : 0;
