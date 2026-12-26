@@ -40,7 +40,7 @@ type OpenInterestRequestResult =
   | { item: SymbolInfo; ok: true; rateLimited: false; value: number }
   | { item: SymbolInfo; ok: false; rateLimited: boolean; error: string };
 
-const ENDPOINTS: Record<ContractType, { rest: string; ws: string }> = {
+export const BINANCE_FUTURES_ENDPOINTS: Record<ContractType, { rest: string; ws: string }> = {
   'usdt-m': { rest: 'https://fapi.binance.com', ws: 'wss://fstream.binance.com/stream?' },
   'coin-m': { rest: 'https://dapi.binance.com', ws: 'wss://dstream.binance.com/stream?' },
 };
@@ -91,7 +91,7 @@ export function useBinanceMarket(symbol: string, interval: string, paused: boole
     let cancelled = false;
     const lower = symbol.toLowerCase();
     const binanceInterval = toBinanceInterval(interval);
-    const endpoint = ENDPOINTS[contractType];
+    const endpoint = BINANCE_FUTURES_ENDPOINTS[contractType];
     const rest = endpoint.rest;
     type DepthUpdate = { U?: unknown; u?: unknown; pu?: unknown; b?: unknown; a?: unknown };
     const depthBook = {
@@ -867,7 +867,7 @@ export function usePerpetualSymbols(contractType: ContractType = 'usdt-m') {
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     setLoading(true);
-    const rest = ENDPOINTS[contractType].rest;
+    const rest = BINANCE_FUTURES_ENDPOINTS[contractType].rest;
     const apiPrefix = contractType === 'usdt-m' ? 'fapi' : 'dapi';
     Promise.all([fetch(`${rest}/${apiPrefix}/v1/exchangeInfo`), fetch(`${rest}/${apiPrefix}/v1/ticker/24hr`)]).then(async ([exchangeResponse, tickerResponse]) => {
       const [payload, tickerPayload] = await Promise.all([exchangeResponse.json(), tickerResponse.json()]);
@@ -899,7 +899,7 @@ export function useMarketPulse(symbol: string, contractType: ContractType = 'usd
     let cancelled = false;
     const loadPulse = async () => {
       try {
-        const rest = ENDPOINTS[contractType].rest;
+        const rest = BINANCE_FUTURES_ENDPOINTS[contractType].rest;
         const apiPrefix = contractType === 'usdt-m' ? 'fapi' : 'dapi';
         const [interestResponse, premiumResponse] = await Promise.all([
           fetch(`${rest}/${apiPrefix}/v1/openInterest?symbol=${symbol}`),
@@ -976,7 +976,7 @@ export function useOpenInterest(symbols: SymbolInfo[], contractType: ContractTyp
       return () => { disposed = true; };
     }
 
-    const rest = ENDPOINTS[contractType].rest;
+    const rest = BINANCE_FUTURES_ENDPOINTS[contractType].rest;
     const apiPrefix = contractType === 'usdt-m' ? 'fapi' : 'dapi';
     const schedule = (delayMs: number) => {
       if (!disposed) retryTimer = window.setTimeout(() => void scan(), delayMs);

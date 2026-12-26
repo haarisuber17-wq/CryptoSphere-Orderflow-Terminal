@@ -87,25 +87,15 @@ export function detectDivergences(candles: Candle[], study: DivergenceKind): Div
 
   const recent = candles.slice(-80);
   const pricesLow = recent.map((candle) => candle.low);
-  const pricesHigh = recent.map((candle) => candle.high);
   const flow = cumulativeStudy(recent, study);
   const results: Divergence[] = [];
   const lows = recent.map((_, index) => index).filter((index) => index > 0 && index < recent.length - 1 && isPivotLow(pricesLow, index));
-  const highs = recent.map((_, index) => index).filter((index) => index > 0 && index < recent.length - 1 && isPivotHigh(pricesHigh, index));
 
   for (let index = 1; index < lows.length; index += 1) {
     const from = lows[index - 1];
     const to = lows[index];
     if (pricesLow[to] < pricesLow[from] && flow[to] > flow[from]) {
       results.push({ type: 'bullish', study, fromTime: recent[from].time, toTime: recent[to].time, priceFrom: pricesLow[from], priceTo: pricesLow[to], studyFrom: flow[from], studyTo: flow[to] });
-    }
-  }
-
-  for (let index = 1; index < highs.length; index += 1) {
-    const from = highs[index - 1];
-    const to = highs[index];
-    if (pricesHigh[to] > pricesHigh[from] && flow[to] < flow[from]) {
-      results.push({ type: 'bearish', study, fromTime: recent[from].time, toTime: recent[to].time, priceFrom: pricesHigh[from], priceTo: pricesHigh[to], studyFrom: flow[from], studyTo: flow[to] });
     }
   }
 
@@ -120,12 +110,9 @@ export function detectCvdSwingDivergences(
 
   const recent = candles.slice(-80);
   const lows = recent.map((candle) => candle.low);
-  const highs = recent.map((candle) => candle.high);
   const cvd = cumulativeStudy(recent, 'pressure');
   const lowPivots = recent.map((_, index) => index)
     .filter((index) => index > 0 && index < recent.length - 1 && isPivotLow(lows, index));
-  const highPivots = recent.map((_, index) => index)
-    .filter((index) => index > 0 && index < recent.length - 1 && isPivotHigh(highs, index));
   const results: Divergence[] = [];
 
   const deltaShareBetween = (from: number, to: number) => {
@@ -153,25 +140,6 @@ export function detectCvdSwingDivergences(
     }
   }
 
-  for (let index = 1; index < highPivots.length; index += 1) {
-    const from = highPivots[index - 1];
-    const to = highPivots[index];
-    const priceChangePct = ((highs[to] - highs[from]) / Math.max(highs[from], Number.EPSILON)) * 100;
-    const cvdShare = deltaShareBetween(from, to);
-    if (priceChangePct >= thresholds.minimumPriceSwingPct && cvdShare <= -thresholds.minimumCvdShare) {
-      results.push({
-        type: 'bearish',
-        study: 'pressure',
-        fromTime: recent[from].time,
-        toTime: recent[to].time,
-        priceFrom: highs[from],
-        priceTo: highs[to],
-        studyFrom: cvd[from],
-        studyTo: cvd[to],
-      });
-    }
-  }
-
   return results.sort((a, b) => a.toTime - b.toTime).slice(-4);
 }
 
@@ -193,9 +161,7 @@ export function detectCurrentPressureDivergence(candles: Candle[]): PressureDive
   const pressureThreshold = 0.06;
   const type: DivergenceType | null = pressureShare >= pressureThreshold && priceChangePct <= priceNeutralPct
     ? 'bullish'
-    : pressureShare <= -pressureThreshold && priceChangePct >= -priceNeutralPct
-      ? 'bearish'
-      : null;
+    : null;
 
   if (!type) return null;
   return {
