@@ -15,6 +15,8 @@ function signed(value: number | null, digits = 2) {
     : `${value >= 0 ? "+" : ""}${value.toFixed(digits)}`;
 }
 
+const OI_CANDLE_INTERVAL_MS = 5 * 60_000;
+
 function OpenInterestChart({ points }: { points: TimedValue[] }) {
   const width = 900;
   const height = 150;
@@ -22,21 +24,28 @@ function OpenInterestChart({ points }: { points: TimedValue[] }) {
   const bars = useMemo(() => {
     const groups = new Map<number, TimedValue[]>();
     for (const point of points) {
-      const minute = Math.floor(point.time / 60_000) * 60_000;
-      const group = groups.get(minute) ?? [];
+      const candleTime =
+        Math.floor(point.time / OI_CANDLE_INTERVAL_MS) * OI_CANDLE_INTERVAL_MS;
+      const group = groups.get(candleTime) ?? [];
       group.push(point);
-      groups.set(minute, group);
+      groups.set(candleTime, group);
     }
+    let previousClose: number | null = null;
     return [...groups.entries()]
       .sort(([a], [b]) => a - b)
       .slice(-48)
-      .map(([time, samples]) => ({
-        time,
-        open: samples[0]!.value,
-        high: Math.max(...samples.map((sample) => sample.value)),
-        low: Math.min(...samples.map((sample) => sample.value)),
-        close: samples[samples.length - 1]!.value,
-      }));
+      .map(([time, samples]) => {
+        const close = samples[samples.length - 1]!.value;
+        const open = previousClose ?? samples[0]!.value;
+        previousClose = close;
+        return {
+          time,
+          open,
+          high: Math.max(open, ...samples.map((sample) => sample.value)),
+          low: Math.min(open, ...samples.map((sample) => sample.value)),
+          close,
+        };
+      });
   }, [points]);
   if (!bars.length) {
     return <div className="of-empty-chart">Collecting live and historical open-interest samples…</div>;
