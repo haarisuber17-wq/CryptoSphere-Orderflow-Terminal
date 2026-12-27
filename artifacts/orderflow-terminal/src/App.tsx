@@ -746,8 +746,15 @@ function TopBar({
   );
 }
 
-function FocusedBiasPanel({ symbol }: { symbol: string }) {
-  const { rows, error } = usePerpetualBias();
+function FocusedBiasPanel({
+  symbol,
+  rows,
+  error,
+}: {
+  symbol: string;
+  rows: ReturnType<typeof usePerpetualBias>["rows"];
+  error: string | null;
+}) {
   const frames = ["1D", "4H", "1H", "15m", "5m"] as const;
   const byTimeframe = new Map(
     rows
@@ -762,7 +769,7 @@ function FocusedBiasPanel({ symbol }: { symbol: string }) {
       <header className="focus-panel-title">
         <span>MULTI-TIMEFRAME BIAS</span>
         <small>
-          {rows.some((row) => row.symbol === symbol) ? "LIVE" : "WAIT"}
+          {rows.some((row) => row.symbol === symbol) ? "LOCAL" : "WAIT"}
         </small>
       </header>
       {error && (
@@ -786,7 +793,7 @@ function FocusedBiasPanel({ symbol }: { symbol: string }) {
         );
       })}
       <small className="focus-panel-note">
-        Closed-candle bias · public data
+        Closed-candle bias · browser-local · public data
       </small>
     </section>
   );
@@ -4546,6 +4553,8 @@ function HeavyFlow({
 function AppShell() {
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [contractType, setContractType] = useState<ContractType>("usdt-m");
+  const [biasSymbol, setBiasSymbol] = useState("BTCUSDT");
+  const biasData = usePerpetualBias(biasSymbol, contractType);
   const [interval, setInterval] = useState("5m");
   const [overviewExpanded, setOverviewExpanded] = useState(true);
   const [hoveredTime, setHoveredTime] = useState<number | null>(null);
@@ -4588,6 +4597,16 @@ function AppShell() {
     useState<IndicatorVisibility>(defaultIndicatorVisibility);
   const { symbols } = usePerpetualSymbols(contractType);
   const openInterestData = useOpenInterest(symbols, contractType);
+  useEffect(() => {
+    if (
+      !symbols.length ||
+      symbols.some((item) => item.symbol === biasSymbol)
+    ) {
+      return;
+    }
+    const selected = symbols.find((item) => item.symbol === symbol);
+    setBiasSymbol(selected?.symbol ?? symbols[0]!.symbol);
+  }, [biasSymbol, symbol, symbols]);
   const currentSymbolInfo = symbols.find((item) => item.symbol === symbol);
   const quoteAsset =
     currentSymbolInfo?.quoteAsset ??
@@ -4961,7 +4980,11 @@ function AppShell() {
                     confluence={setupConfluence}
                   />
                 </section>
-                <FocusedBiasPanel symbol={symbol} />
+                <FocusedBiasPanel
+                  symbol={biasSymbol}
+                  rows={biasData.rows}
+                  error={biasData.error}
+                />
                 <div className="focus-regime">
                   <MarketRegimeDetector
                     {...{
@@ -5276,7 +5299,12 @@ function AppShell() {
                 onSelect={selectSymbol}
                 openInterestMarkets={openInterestData.markets}
               />
-              <MultiTimeframeBias />
+              <MultiTimeframeBias
+                symbol={biasSymbol}
+                symbolOptions={symbols.map((item) => item.symbol)}
+                onSelectSymbol={setBiasSymbol}
+                {...biasData}
+              />
               <IndicatorControlPanel
                 visibility={indicatorVisibility}
                 onChange={toggleIndicator}

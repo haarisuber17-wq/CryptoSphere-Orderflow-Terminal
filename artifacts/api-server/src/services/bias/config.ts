@@ -1,7 +1,9 @@
 import type { BiasEngineConfig, BiasTimeframe } from "./types";
 
 const evaluationMode =
-  process.env["BIAS_EVALUATION_MODE"] ?? "CLOSED_CANDLE_CONFIRMED";
+  typeof process === "undefined"
+    ? "CLOSED_CANDLE_CONFIRMED"
+    : (process.env["BIAS_EVALUATION_MODE"] ?? "CLOSED_CANDLE_CONFIRMED");
 if (
   evaluationMode !== "CLOSED_CANDLE_CONFIRMED" &&
   evaluationMode !== "FORMING_CANDLE_PREVIEW"

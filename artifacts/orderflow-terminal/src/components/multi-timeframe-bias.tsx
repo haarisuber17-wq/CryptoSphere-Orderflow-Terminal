@@ -2,7 +2,7 @@ import { RefreshCw, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BIAS_TIMEFRAMES,
-  usePerpetualBias,
+  type BiasRow,
   type BiasTimeframe,
 } from "@/hooks/use-perpetual-bias";
 
@@ -14,15 +14,29 @@ const FILTERS = ["ALL", "LONG", "SHORT", "NEUTRAL"] as const;
 type BiasFilter = (typeof FILTERS)[number];
 type TimeframeFilter = BiasTimeframe | "ALL";
 
-export default function MultiTimeframeBias() {
-  const { rows, refresh, isRefreshing, error } = usePerpetualBias();
+export default function MultiTimeframeBias({
+  symbol,
+  symbolOptions,
+  onSelectSymbol,
+  rows,
+  refresh,
+  isRefreshing,
+  error,
+}: {
+  symbol: string;
+  symbolOptions: string[];
+  onSelectSymbol: (symbol: string) => void;
+  rows: BiasRow[];
+  refresh: () => void;
+  isRefreshing: boolean;
+  error: string | null;
+}) {
   const [filter, setFilter] = useState<BiasFilter>("ALL");
   const [timeframeFilter, setTimeframeFilter] = useState<TimeframeFilter>("ALL");
-  const [query, setQuery] = useState("");
+  const [searchText, setSearchText] = useState(symbol);
   const [scrollTop, setScrollTop] = useState(0);
   const viewportRef = useRef<HTMLDivElement>(null);
   const filteredRows = useMemo(() => {
-    const search = query.trim().toUpperCase();
     return rows.filter((row) => {
       const directionMatches =
         filter === "ALL" ||
@@ -31,13 +45,9 @@ export default function MultiTimeframeBias() {
         (filter === "NEUTRAL" && row.direction === "NEUTRAL");
       const timeframeMatches =
         timeframeFilter === "ALL" || row.timeframe === timeframeFilter;
-      return (
-        directionMatches &&
-        timeframeMatches &&
-        (!search || row.symbol.includes(search))
-      );
+      return directionMatches && timeframeMatches;
     });
-  }, [filter, query, rows, timeframeFilter]);
+  }, [filter, rows, timeframeFilter]);
   const windowed = useMemo(() => {
     const first = Math.max(
       0,
@@ -50,10 +60,17 @@ export default function MultiTimeframeBias() {
   useEffect(() => {
     viewportRef.current?.scrollTo(0, 0);
     setScrollTop(0);
-  }, [filter, query, timeframeFilter]);
+  }, [filter, timeframeFilter]);
+
+  useEffect(() => {
+    setSearchText(symbol);
+  }, [symbol]);
 
   return (
-    <section className="bias-view" aria-label="Multi-timeframe perpetual bias">
+    <section
+      className="bias-view"
+      aria-label={`${symbol} multi-timeframe bias`}
+    >
       <div className="bias-controls">
         <div className="bias-control-main">
           <div
@@ -73,16 +90,29 @@ export default function MultiTimeframeBias() {
               </button>
             ))}
           </div>
+          <span className="bias-local-mode">BROWSER · {symbol} ONLY</span>
           <div className="bias-actions">
             <label className="bias-search">
               <Search size={12} aria-hidden="true" />
               <input
                 type="search"
-                value={query}
-                onChange={(event) => setQuery(event.currentTarget.value)}
-                placeholder="Search coin (e.g. BTCUSDT)"
-                aria-label="Search perpetual coin"
+                list="bias-symbol-options"
+                value={searchText}
+                onChange={(event) => {
+                  const nextSymbol = event.currentTarget.value.toUpperCase();
+                  setSearchText(nextSymbol);
+                  if (symbolOptions.includes(nextSymbol)) {
+                    onSelectSymbol(nextSymbol);
+                  }
+                }}
+                placeholder="Search pair"
+                aria-label="Search a perpetual pair for bias"
               />
+              <datalist id="bias-symbol-options">
+                {symbolOptions.map((option) => (
+                  <option key={option} value={option} />
+                ))}
+              </datalist>
             </label>
             <button
               type="button"
