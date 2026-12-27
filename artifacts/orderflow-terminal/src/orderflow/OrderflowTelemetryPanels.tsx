@@ -47,7 +47,7 @@ function OpenInterestChart({ points }: { points: TimedValue[] }) {
   const plotHeight = height - pad.top - pad.bottom;
   const step = (width - pad.left - pad.right) / bars.length;
   const y = (value: number) => pad.top + ((max - value) / span) * plotHeight;
-  const candleWidth = Math.max(2, step * 0.58);
+  const candleWidth = Math.max(3, step * 0.56);
   return (
     <svg
       className="of-chart-svg"
@@ -56,7 +56,7 @@ function OpenInterestChart({ points }: { points: TimedValue[] }) {
       role="img"
       aria-label="Rolling open-interest candlestick chart"
     >
-      {[0, 0.5, 1].map((ratio) => (
+      {[0, 0.25, 0.5, 0.75, 1].map((ratio) => (
         <line
           key={ratio}
           className="of-chart-grid"
@@ -72,13 +72,21 @@ function OpenInterestChart({ points }: { points: TimedValue[] }) {
         const color = rising ? "var(--green)" : "var(--red)";
         return (
           <g key={bar.time} className="of-oi-candle">
-            <line x1={x} x2={x} y1={y(bar.high)} y2={y(bar.low)} stroke={color} />
+            <line
+              x1={x}
+              x2={x}
+              y1={y(bar.high)}
+              y2={y(bar.low)}
+              stroke={color}
+              strokeWidth="1"
+            />
             <rect
               x={x - candleWidth / 2}
               y={Math.min(y(bar.open), y(bar.close))}
               width={candleWidth}
               height={Math.max(1.5, Math.abs(y(bar.open) - y(bar.close)))}
               fill={color}
+              opacity=".9"
             />
           </g>
         );
