@@ -55,7 +55,7 @@ function getSubBars(
   else if (Array.isArray(input)) {
     bars = input.filter((bar) =>
       bar.time >= candle.time &&
-      bar.time <= (candle.closeTime || candle.time),
+      bar.time < (candle.closeTime || candle.time),
     );
   } else if (input instanceof Map) {
     bars = input.get(candle.time) ?? input.get(candle.closeTime);
@@ -111,7 +111,7 @@ export function buildCppCandlesDetailed(
     if (!subBars) usedFallbackSubBars = true;
     else if (Array.isArray(subBars)) {
       usedFallbackSubBars ||= !subBars.some((bar) =>
-        bar.time >= candle.time && bar.time <= candle.closeTime,
+        bar.time >= candle.time && bar.time < candle.closeTime,
       );
     } else if (subBars instanceof Map) {
       usedFallbackSubBars ||= !(subBars.get(candle.time)?.length || subBars.get(candle.closeTime)?.length);
@@ -191,7 +191,7 @@ export function buildCsbdbCandlesDetailed(
     if (!subBars) usedFallbackSubBars = true;
     else if (Array.isArray(subBars)) {
       usedFallbackSubBars ||= !subBars.some((bar) =>
-        bar.time >= candle.time && bar.time <= candle.closeTime,
+        bar.time >= candle.time && bar.time < candle.closeTime,
       );
     } else if (subBars instanceof Map) {
       usedFallbackSubBars ||= !(subBars.get(candle.time)?.length || subBars.get(candle.closeTime)?.length);

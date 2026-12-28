@@ -48,6 +48,24 @@ type ExistingCandle = {
   isClosed?: boolean;
 };
 
+function deriveSubBars(candles: ExistingCandle[]): SubBar[] | undefined {
+  if (!candles.length) return undefined;
+  if (candles.some((candle) =>
+    !Number.isFinite(candle.buyVolume) ||
+    !Number.isFinite(candle.sellVolume)
+  )) return undefined;
+
+  return candles.map((candle) => ({
+    time: candle.time,
+    open: candle.open,
+    high: candle.high,
+    low: candle.low,
+    close: candle.close,
+    buyVolume: Math.max(0, candle.buyVolume ?? 0),
+    sellVolume: Math.max(0, candle.sellVolume ?? 0),
+  }));
+}
+
 function timeframeAnchor(time: number, timeframe: TimeframeId): number {
   if (timeframe === '1d' || timeframe === '3d') {
     const duration = timeframeMilliseconds[timeframe];
@@ -109,6 +127,10 @@ export function useDivergenceAlerts(
   const [acknowledged, setAcknowledged] = useState<Set<string>>(new Set());
   const [mutedTimeframes, setMutedTimeframes] = useState<Set<TimeframeId>>(new Set());
   const seenRef = useRef<Set<string>>(new Set());
+  const resolvedSubBars = useMemo(
+    () => subBars ?? deriveSubBars(candles),
+    [candles, subBars],
+  );
 
   const priceCandles = useMemo<PriceCandle[]>(() => {
     const duration = timeframeMilliseconds[activeTimeframe];
@@ -152,7 +174,7 @@ export function useDivergenceAlerts(
       const dual = buildDualCandles(
         normalized,
         timeframe,
-        timeframe === activeTimeframe ? subBars : undefined,
+        timeframe === activeTimeframe ? resolvedSubBars : undefined,
       );
       usedFallbackSubBars ||= dual.usedFallbackSubBars;
       alerts.push(...detectDivergences({
@@ -166,7 +188,7 @@ export function useDivergenceAlerts(
     });
 
     return { alerts, usedFallbackSubBars };
-  }, [symbol, activeTimeframe, candles, subBars, watchlist]);
+  }, [symbol, activeTimeframe, candles, resolvedSubBars, watchlist]);
 
   const alerts = useMemo(() => result.alerts.filter((alert) => {
     if (!watchlist.includes(alert.timeframe)) return false;
