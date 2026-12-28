@@ -30,9 +30,11 @@ const patternNames: Record<PatternId, string> = {
   TRIPLE_BULL: 'Triple Bullish Divergence',
   TRIPLE_BEAR: 'Triple Bearish Divergence',
   TRAP_BEAR: 'Range Expansion Failure / Trap',
+  CPP_STRONGER: 'CPP Strength / CSBDB Weakness',
+  CSBDB_STRONGER: 'CSBDB Strength / CPP Weakness',
 };
 
-const patternNarratives: Record<PatternId, { bullish: string; bearish: string }> = {
+const patternNarratives: Record<PatternId, { bullish: string; bearish: string; neutral?: string }> = {
   REG_BULL: {
     bullish: 'Potential reversal higher: price is making lower lows while CPP and CSBDB make higher lows.',
     bearish: '',
@@ -64,6 +66,16 @@ const patternNarratives: Record<PatternId, { bullish: string; bearish: string }>
   TRAP_BEAR: {
     bullish: '',
     bearish: 'Bull-trap risk: price breaks above range but closes back inside while CPP/CSBDB show lower highs.',
+  },
+  CPP_STRONGER: {
+    bullish: '',
+    bearish: '',
+    neutral: 'CPP is strengthening while CSBDB is weakening on synchronized swing pivots.',
+  },
+  CSBDB_STRONGER: {
+    bullish: '',
+    bearish: '',
+    neutral: 'CSBDB is strengthening while CPP is weakening on synchronized swing pivots.',
   },
 };
 
@@ -103,6 +115,36 @@ function findThree(
   const candidates = series.filter((pivot) => pivot.kind === kind && pivot.index <= recentIndex);
   if (candidates.length < 3) return null;
   return [candidates[candidates.length - 3], candidates[candidates.length - 2], candidates[candidates.length - 1]];
+}
+
+function findSynchronizedPivots(
+  firstSeries: PivotSeries,
+  secondSeries: PivotSeries,
+  kind: PivotPoint['kind'],
+  tolerance: number,
+  maxTimeDeltaMs?: number,
+) {
+  const firstPivots = firstSeries.filter((pivot) => pivot.kind === kind);
+  const secondPivots = secondSeries.filter((pivot) => pivot.kind === kind);
+  const matches: Array<{ first: PivotPoint; second: PivotPoint }> = [];
+  let firstIndex = 0;
+  let secondIndex = 0;
+
+  while (firstIndex < firstPivots.length && secondIndex < secondPivots.length) {
+    const first = firstPivots[firstIndex];
+    const second = secondPivots[secondIndex];
+    if (withinSync(first, second, tolerance, maxTimeDeltaMs)) {
+      matches.push({ first, second });
+      firstIndex += 1;
+      secondIndex += 1;
+    } else if (first.index < second.index) {
+      firstIndex += 1;
+    } else {
+      secondIndex += 1;
+    }
+  }
+
+  return matches;
 }
 
 function nearestPivot(series: PivotSeries, kind: PivotPoint['kind'], index: number) {
@@ -155,11 +197,12 @@ export function detectDivergences(
 
   const makeAlert = (
     patternId: PatternId,
-    bias: 'BULLISH' | 'BEARISH',
+    bias: DivergenceAlert['bias'],
     category: DivergenceAlert['category'],
     matchedPivot: PivotPoint,
     pivots: DivergenceAlert['pivots'],
-    baseLevel: number,
+    baseLevel: number | null,
+    studyStrength?: DivergenceAlert['studyStrength'],
   ) => {
     const atr = priceAtr[matchedPivot.index] || rollingAtr(priceCandles, 14).at(-1) || 0;
     const closed = priceCandles[matchedPivot.index]?.isClosed !== false;
@@ -171,7 +214,9 @@ export function detectDivergences(
     const coordinationScore = clamp(Math.round(55 + confirmation + 12.5 * cppSync + 12.5 * csbSync), 0, 100);
     const narrative = bias === 'BULLISH'
       ? patternNarratives[patternId].bullish
-      : patternNarratives[patternId].bearish;
+      : bias === 'BEARISH'
+        ? patternNarratives[patternId].bearish
+        : patternNarratives[patternId].neutral ?? '';
     alerts.push({
       id: `${symbol}:${timeframe}:${patternId}:${matchedPivot.time}:${closed}`,
       symbol,
@@ -183,15 +228,20 @@ export function detectDivergences(
       coordinationScore,
       matchedBarTime: matchedPivot.time,
       isClosedConfirmation: closed,
-      invalidationLevel: invalidation(timeframe, baseLevel, atr, bias),
-      summary: `${narrative} Coordinated across Price, CPP, and CSBDB.`,
+      invalidationLevel: baseLevel === null || bias === 'NEUTRAL'
+        ? null
+        : invalidation(timeframe, baseLevel, atr, bias),
+      summary: studyStrength
+        ? `${narrative} This is a study-strength disagreement, not a directional signal.`
+        : `${narrative} Coordinated across Price, CPP, and CSBDB.`,
+      studyStrength,
       pivots,
     });
   };
 
   const addPairPattern = (
     patternId: PatternId,
-    bias: 'BULLISH' | 'BEARISH',
+    bias: Exclude<DivergenceAlert['bias'], 'NEUTRAL'>,
     category: DivergenceAlert['category'],
     kind: PivotPoint['kind'],
     cppKind: PivotPoint['kind'],
@@ -238,6 +288,35 @@ export function detectDivergences(
   addPairPattern('REG_BEAR', 'BEARISH', 'REVERSAL', 'HIGH', 'HIGH', 'HIGH');
   addPairPattern('HID_BULL', 'BULLISH', 'CONTINUATION', 'LOW', 'LOW', 'LOW');
   addPairPattern('HID_BEAR', 'BEARISH', 'CONTINUATION', 'HIGH', 'HIGH', 'HIGH');
+
+  for (const kind of ['LOW', 'HIGH'] as const) {
+    const synced = findSynchronizedPivots(
+      cppPivots,
+      csbPivots,
+      kind,
+      profile.syncToleranceBars,
+      profile.maxTimeDeltaMs,
+    );
+    if (synced.length < 2) continue;
+
+    const previous = synced[synced.length - 2];
+    const current = synced[synced.length - 1];
+    const cppChange = current.first.price - previous.first.price;
+    const csbdbChange = current.second.price - previous.second.price;
+    if (Math.abs(cppChange) <= EPS || Math.abs(csbdbChange) <= EPS || cppChange * csbdbChange >= 0) continue;
+
+    const cppStronger = cppChange > 0;
+    const patternId = cppStronger ? 'CPP_STRONGER' : 'CSBDB_STRONGER';
+    const matchedPivot = current.first.time >= current.second.time ? current.first : current.second;
+    makeAlert(patternId, 'NEUTRAL', 'STUDY_DIVERGENCE', matchedPivot, {
+      price: [],
+      cpp: [previous.first, current.first],
+      csbdb: [previous.second, current.second],
+    }, null, {
+      strong: cppStronger ? 'CPP' : 'CSBDB',
+      weak: cppStronger ? 'CSBDB' : 'CPP',
+    });
+  }
 
   // Exhaustion reversal: deep wick and CPP/CSBDB higher lows.
   for (let index = 1; index < priceCandles.length; index += 1) {

@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1440 920" preserveAspectRatio="xMidYMin meet" role="img" aria-labelledby="title description">
+  <title id="title">Regular Bullish Divergence — Orderflow Sample</title>
+  <desc id="description">Illustrative synchronized price, cumulative price pressure, and cumulative direction balance charts showing bullish divergence.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d151a"/>
+      <stop offset="1" stop-color="#080c10"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#14221f"/>
+      <stop offset="1" stop-color="#101817"/>
+    </linearGradient>
+    <linearGradient id="priceFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fb7581" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#fb7581" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="greenFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#48deb1" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#48deb1" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="glowGreen" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glowRed" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <style>
+      text { font-family: Inter, "Segoe UI", Arial, sans-serif; }
+      .mono { font-family: "Cascadia Code", Consolas, monospace; }
+      .muted { fill: #81928f; }
+      .grid { stroke: #243139; stroke-width: 1; }
+      .axis { fill: #71817e; font-size: 12px; }
+    </style>
+  </defs>
+  <rect width="1440" height="920" fill="url(#background)"/>
+  <circle cx="1260" cy="90" r="220" fill="#194338" opacity=".12"/>
+  <circle cx="125" cy="825" r="240" fill="#3c2028" opacity=".1"/>
+
+  <g transform="translate(52 38)">
+    <path d="M0 5h24v24H0z" rx="5" fill="#18372f" stroke="#3b8f74"/>
+    <path d="M6 22 11 15l4 3 6-9" fill="none" stroke="#55e1b4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="38" y="15" fill="#dbe8e3" font-size="13" font-weight="700" letter-spacing="2">ORDERFLOW</text>
+    <text x="38" y="32" fill="#788985" font-size="10" letter-spacing="1.5">SIGNAL VISUALIZER · SAMPLE EVENT</text>
+  </g>
+  <g transform="translate(1190 45)">
+    <rect width="198" height="30" rx="15" fill="#10251f" stroke="#285d4c"/>
+    <circle cx="16" cy="15" r="4" fill="#4be0b2"/>
+    <text x="29" y="19" fill="#9ce8ca" font-size="10" font-weight="700" letter-spacing="1.4">DIVERGENCE DETECTED</text>
+  </g>
+  <line x1="52" y1="91" x2="1388" y2="91" stroke="#1b292e"/>
+
+  <text x="52" y="137" fill="#f1f6f3" font-size="25" font-weight="700" letter-spacing=".4">REGULAR BULLISH DIVERGENCE</text>
+  <text x="53" y="163" fill="#899995" font-size="12">Price prints a lower low while both cumulative orderflow studies print higher lows.</text>
+  <g transform="translate(52 181)">
+    <rect width="94" height="27" rx="5" fill="#132820" stroke="#286148"/>
+    <text x="47" y="18" text-anchor="middle" fill="#66e4b7" font-size="10" font-weight="700" letter-spacing="1">BULLISH</text>
+    <rect x="104" width="83" height="27" rx="5" fill="#171f21" stroke="#304045"/>
+    <text x="145.5" y="18" text-anchor="middle" fill="#b2c1bc" font-size="10" font-weight="700" letter-spacing="1">REVERSAL</text>
+    <rect x="197" width="90" height="27" rx="5" fill="#171f21" stroke="#304045"/>
+    <text x="242" y="18" text-anchor="middle" fill="#b2c1bc" font-size="10" font-weight="700" letter-spacing="1">BTCUSDT</text>
+    <rect x="297" width="49" height="27" rx="5" fill="#171f21" stroke="#304045"/>
+    <text x="321.5" y="18" text-anchor="middle" fill="#b2c1bc" font-size="10" font-weight="700" letter-spacing="1">1H</text>
+    <rect x="356" width="112" height="27" rx="5" fill="#171f21" stroke="#304045"/>
+    <circle cx="371" cy="13.5" r="3" fill="#54dcb0"/>
+    <text x="424" y="18" text-anchor="middle" fill="#b2c1bc" font-size="9" font-weight="700" letter-spacing=".7">CLOSED CONFIRM</text>
+  </g>
+
+  <g transform="translate(52 232)">
+    <rect width="1336" height="536" rx="10" fill="#0d1418" stroke="#26343a"/>
+    <rect x="1" y="1" width="1334" height="55" rx="9" fill="#111a1e"/>
+    <path d="M1 56h1334" stroke="#26343a"/>
+    <text x="23" y="33" fill="#dce8e3" font-size="12" font-weight="700" letter-spacing="1.2">SYNCHRONIZED PIVOT COMPARISON</text>
+    <text x="1310" y="33" text-anchor="end" fill="#778984" font-size="10" class="mono">PIVOT A → PIVOT B</text>
+
+    <rect x="18" y="72" width="1300" height="171" rx="7" fill="#0d1418" stroke="#202d32"/>
+    <rect x="18" y="254" width="1300" height="134" rx="7" fill="#0d1418" stroke="#202d32"/>
+    <rect x="18" y="399" width="1300" height="121" rx="7" fill="#0d1418" stroke="#202d32"/>
+
+    <g>
+      <line class="grid" x1="190" y1="84" x2="190" y2="510"/>
+      <line class="grid" x1="390" y1="84" x2="390" y2="510"/>
+      <line class="grid" x1="590" y1="84" x2="590" y2="510"/>
+      <line class="grid" x1="790" y1="84" x2="790" y2="510"/>
+      <line class="grid" x1="990" y1="84" x2="990" y2="510"/>
+      <line class="grid" x1="1190" y1="84" x2="1190" y2="510"/>
+      <line class="grid" x1="38" y1="129" x2="1300" y2="129"/>
+      <line class="grid" x1="38" y1="190" x2="1300" y2="190"/>
+      <line class="grid" x1="38" y1="298" x2="1300" y2="298"/>
+      <line class="grid" x1="38" y1="350" x2="1300" y2="350"/>
+      <line class="grid" x1="38" y1="440" x2="1300" y2="440"/>
+      <line class="grid" x1="38" y1="486" x2="1300" y2="486"/>
+    </g>
+
+    <g>
+      <text x="39" y="101" fill="#f3a2a5" font-size="10" font-weight="700" letter-spacing="1">PRICE</text>
+      <text x="39" y="119" fill="#7e8d89" font-size="9">LOWER LOW</text>
+      <text x="39" y="279" fill="#6fe0b8" font-size="10" font-weight="700" letter-spacing="1">CPP</text>
+      <text x="39" y="295" fill="#7e8d89" font-size="9">CUM. PRESSURE</text>
+      <text x="39" y="424" fill="#79c9dd" font-size="10" font-weight="700" letter-spacing="1">CSBDB</text>
+      <text x="39" y="440" fill="#7e8d89" font-size="9">DIRECTION BALANCE</text>
+    </g>
+
+    <g opacity=".95">
+      <path d="M205 167 L290 151 L365 159 L445 137 L525 151 L600 187 L675 163 L760 173 L850 215 L930 195 L1010 154 L1090 138 L1170 120 L1280 128 L1280 236 L205 236 Z" fill="url(#priceFill)"/>
+      <path d="M205 167 L290 151 L365 159 L445 137 L525 151 L600 187 L675 163 L760 173 L850 215 L930 195 L1010 154 L1090 138 L1170 120 L1280 128" fill="none" stroke="#f1747d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M205 322 L290 309 L365 326 L445 318 L525 340 L600 365 L675 342 L760 322 L850 326 L930 347 L1010 323 L1090 310 L1170 299 L1280 306 L1280 382 L205 382 Z" fill="url(#greenFill)"/>
+      <path d="M205 322 L290 309 L365 326 L445 318 L525 340 L600 365 L675 342 L760 322 L850 326 L930 347 L1010 323 L1090 310 L1170 299 L1280 306" fill="none" stroke="#4bd8a9" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M205 462 L290 448 L365 458 L445 448 L525 466 L600 482 L675 465 L760 449 L850 447 L930 462 L1010 443 L1090 433 L1170 425 L1280 431 L1280 514 L205 514 Z" fill="url(#greenFill)"/>
+      <path d="M205 462 L290 448 L365 458 L445 448 L525 466 L600 482 L675 465 L760 449 L850 447 L930 462 L1010 443 L1090 433 L1170 425 L1280 431" fill="none" stroke="#6ac8dd" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <g>
+      <line x1="600" y1="91" x2="600" y2="510" stroke="#62726f" stroke-width="1" stroke-dasharray="3 5" opacity=".55"/>
+      <line x1="930" y1="91" x2="930" y2="510" stroke="#62726f" stroke-width="1" stroke-dasharray="3 5" opacity=".55"/>
+      <circle cx="600" cy="187" r="5" fill="#f1747d" stroke="#ffe0df" stroke-width="1.5" filter="url(#glowRed)"/>
+      <circle cx="930" cy="215" r="5" fill="#f1747d" stroke="#ffe0df" stroke-width="1.5" filter="url(#glowRed)"/>
+      <circle cx="600" cy="365" r="5" fill="#4bd8a9" stroke="#d4fff0" stroke-width="1.5" filter="url(#glowGreen)"/>
+      <circle cx="930" cy="347" r="5" fill="#4bd8a9" stroke="#d4fff0" stroke-width="1.5" filter="url(#glowGreen)"/>
+      <circle cx="600" cy="482" r="5" fill="#6ac8dd" stroke="#e0fbff" stroke-width="1.5"/>
+      <circle cx="930" cy="462" r="5" fill="#6ac8dd" stroke="#e0fbff" stroke-width="1.5"/>
+      <path d="M610 193 L920 218" fill="none" stroke="#ff8188" stroke-width="1.5" stroke-dasharray="5 5"/>
+      <path d="M610 360 L920 344" fill="none" stroke="#52e0b0" stroke-width="1.5" stroke-dasharray="5 5"/>
+      <path d="M610 477 L920 459" fill="none" stroke="#77d7e8" stroke-width="1.5" stroke-dasharray="5 5"/>
+    </g>
+
+    <g class="mono">
+      <rect x="539" y="201" width="122" height="23" rx="4" fill="#25181b" stroke="#64343a"/>
+      <text x="600" y="217" text-anchor="middle" fill="#ffa1a5" font-size="10">100.0 · LOW 1</text>
+      <rect x="870" y="225" width="122" height="23" rx="4" fill="#25181b" stroke="#64343a"/>
+      <text x="931" y="241" text-anchor="middle" fill="#ffa1a5" font-size="10">96.0 · LOWER LOW</text>
+      <rect x="548" y="310" width="105" height="22" rx="4" fill="#12241e" stroke="#285e4b"/>
+      <text x="600" y="325" text-anchor="middle" fill="#7be8c2" font-size="10">+12 · LOW 1</text>
+      <rect x="878" y="300" width="105" height="22" rx="4" fill="#12241e" stroke="#285e4b"/>
+      <text x="930" y="315" text-anchor="middle" fill="#7be8c2" font-size="10">+28 · HIGHER LOW</text>
+      <rect x="548" y="425" width="105" height="22" rx="4" fill="#142128" stroke="#315765"/>
+      <text x="600" y="440" text-anchor="middle" fill="#91deeb" font-size="10">+8 · LOW 1</text>
+      <rect x="878" y="405" width="105" height="22" rx="4" fill="#142128" stroke="#315765"/>
+      <text x="930" y="420" text-anchor="middle" fill="#91deeb" font-size="10">+19 · HIGHER LOW</text>
+    </g>
+
+    <g>
+      <rect x="493" y="79" width="214" height="22" rx="11" fill="#171d20" stroke="#394447"/>
+      <text x="600" y="94" text-anchor="middle" fill="#aebbb7" font-size="9" font-weight="700" letter-spacing="1">PIVOT A · 09:00 UTC</text>
+      <rect x="823" y="79" width="214" height="22" rx="11" fill="#171d20" stroke="#394447"/>
+      <text x="930" y="94" text-anchor="middle" fill="#aebbb7" font-size="9" font-weight="700" letter-spacing="1">PIVOT B · 13:00 UTC</text>
+      <text x="205" y="535" fill="#687a76" font-size="9" class="mono">05:00</text>
+      <text x="570" y="535" fill="#687a76" font-size="9" class="mono">09:00</text>
+      <text x="900" y="535" fill="#687a76" font-size="9" class="mono">13:00</text>
+      <text x="1245" y="535" fill="#687a76" font-size="9" class="mono">17:00 UTC</text>
+    </g>
+  </g>
+
+  <g transform="translate(52 790)">
+    <rect width="1336" height="83" rx="9" fill="url(#card)" stroke="#31564a"/>
+    <rect x="0" y="0" width="4" height="83" rx="2" fill="#55dfb2"/>
+    <circle cx="35" cy="41" r="13" fill="#183d30" stroke="#367c5f"/>
+    <path d="M29 41h12M36 36l5 5-5 5" fill="none" stroke="#72e8c1" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="62" y="31" fill="#dff8ed" font-size="13" font-weight="700">Potential reversal higher</text>
+    <text x="62" y="53" fill="#9baea7" font-size="11">Price lower low + CPP higher low + CSBDB higher low · synchronized pivots</text>
+    <line x1="963" y1="17" x2="963" y2="66" stroke="#315047"/>
+    <text x="991" y="29" fill="#77918a" font-size="9" font-weight="700" letter-spacing="1.2">COORDINATION</text>
+    <text x="991" y="54" fill="#72e8c1" font-size="19" font-weight="700" class="mono">88<tspan fill="#74918a" font-size="11"> / 100</tspan></text>
+    <line x1="1136" y1="17" x2="1136" y2="66" stroke="#315047"/>
+    <text x="1160" y="29" fill="#77918a" font-size="9" font-weight="700" letter-spacing="1.2">INVALIDATION</text>
+    <text x="1160" y="54" fill="#e2ece7" font-size="17" font-weight="700" class="mono">91.4</text>
+  </g>
+  <text x="52" y="899" fill="#566762" font-size="9" letter-spacing=".4">ILLUSTRATIVE SAMPLE · SYNTHETIC VALUES · NOT A LIVE SIGNAL OR TRADE RECOMMENDATION</text>
+  <text x="1388" y="899" text-anchor="end" fill="#566762" font-size="9" class="mono">CPP × CSBDB · REG_BULL</text>
+</svg>

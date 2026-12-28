@@ -232,9 +232,55 @@ test('TRAP_BEAR emits for a range breakout that closes back inside with lower CP
   assert.equal(alert.category, 'TRAP');
 });
 
-test('flat or misaligned pivot sequences emit no divergence alerts', () => {
+test('CPP strength against CSBDB weakness alerts on synchronized lows without requiring price divergence', () => {
   const price = makePriceSeries();
   const cpp = makeCppSeries({ 8: 40, 18: 50 });
   const csbdb = makeCsbSeries({ 8: 50, 18: 40 });
+  const alert = detect('1h', price, cpp, csbdb).find((item) => item.patternId === 'CPP_STRONGER');
+
+  assert.ok(alert);
+  assert.equal(alert.bias, 'NEUTRAL');
+  assert.equal(alert.category, 'STUDY_DIVERGENCE');
+  assert.deepEqual(alert.studyStrength, { strong: 'CPP', weak: 'CSBDB' });
+  assert.equal(alert.invalidationLevel, null);
+});
+
+test('CSBDB strength against CPP weakness alerts on synchronized lows', () => {
+  const price = makePriceSeries();
+  const cpp = makeCppSeries({ 8: 50, 18: 40 });
+  const csbdb = makeCsbSeries({ 8: 40, 18: 50 });
+  const alert = detect('1h', price, cpp, csbdb).find((item) => item.patternId === 'CSBDB_STRONGER');
+
+  assert.ok(alert);
+  assert.deepEqual(alert.studyStrength, { strong: 'CSBDB', weak: 'CPP' });
+  assert.match(alert.summary, /not a directional signal/);
+});
+
+test('study divergence also detects opposing synchronized swing highs', () => {
+  const price = makePriceSeries();
+  const cpp = makeCppSeries({}, { 8: 50, 18: 60 });
+  const csbdb = makeCsbSeries({}, { 8: 60, 18: 50 });
+  const alert = detect('1h', price, cpp, csbdb).find((item) => item.category === 'STUDY_DIVERGENCE');
+
+  assert.ok(alert);
+  assert.equal(alert.patternId, 'CPP_STRONGER');
+  assert.deepEqual(alert.studyStrength, { strong: 'CPP', weak: 'CSBDB' });
+});
+
+test('study divergence requires both matched pivots to be synchronized', () => {
+  const price = makePriceSeries();
+  const cpp = makeCppSeries({ 8: 40, 18: 50 });
+  const csbdb = makeCsbSeries({ 8: 60, 25: 50 });
+
+  assert.equal(
+    detect('1h', price, cpp, csbdb).some((item) => item.category === 'STUDY_DIVERGENCE'),
+    false,
+  );
+});
+
+test('flat or misaligned pivot sequences emit no divergence alerts', () => {
+  const price = makePriceSeries();
+  const cpp = makeCppSeries({ 8: 40, 18: 50 });
+  const csbdb = makeCsbSeries({ 8: 40, 18: 50 });
   assert.equal(detect('1h', price, cpp, csbdb).length, 0);
 });

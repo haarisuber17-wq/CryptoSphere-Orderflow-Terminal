@@ -17,6 +17,16 @@ export default function PatternAlertPopup({
   onClose,
 }: PatternAlertPopupProps) {
   const bullish = alert.bias === 'BULLISH';
+  const badgeLabel = alert.studyStrength
+    ? `${alert.studyStrength.strong} STRONGER`
+    : alert.bias;
+  const badgeTone = alert.studyStrength
+    ? 'pattern-neutral'
+    : bullish
+      ? 'pattern-bullish'
+      : alert.bias === 'BEARISH'
+        ? 'pattern-bearish'
+        : 'pattern-neutral';
   return (
     <aside className="pattern-alert-popup" role="alert" aria-live="assertive">
       <button
@@ -38,14 +48,14 @@ export default function PatternAlertPopup({
         </div>
       </div>
       <div className="pattern-alert-badges">
-        <span className={bullish ? 'pattern-bullish' : 'pattern-bearish'}>{alert.bias}</span>
+        <span className={badgeTone}>{badgeLabel}</span>
         <span>{alert.category}</span>
         <span>CONF {alert.isClosedConfirmation ? 'CLOSED' : 'LIVE'}</span>
       </div>
       <p>{alert.summary}</p>
       <div className="pattern-alert-metrics">
         <div><span>Coordination</span><b>{alert.coordinationScore}/100</b></div>
-        <div><span>Invalidation</span><b>{alert.invalidationLevel.toPrecision(7)}</b></div>
+        <div><span>Invalidation</span><b>{alert.invalidationLevel?.toPrecision(7) ?? 'N/A'}</b></div>
       </div>
       {usedFallbackSubBars && (
         <div className="pattern-alert-fallback">

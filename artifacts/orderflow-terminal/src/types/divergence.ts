@@ -70,7 +70,9 @@ export type PatternId =
   | 'EXHAUSTION_BULL'
   | 'TRIPLE_BULL'
   | 'TRIPLE_BEAR'
-  | 'TRAP_BEAR';
+  | 'TRAP_BEAR'
+  | 'CPP_STRONGER'
+  | 'CSBDB_STRONGER';
 
 export interface DivergenceAlert {
   id: string;
@@ -78,12 +80,16 @@ export interface DivergenceAlert {
   timeframe: TimeframeId;
   patternId: PatternId;
   patternName: string;
-  bias: 'BULLISH' | 'BEARISH';
-  category: 'REVERSAL' | 'CONTINUATION' | 'EXHAUSTION' | 'TRAP';
+  bias: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+  category: 'REVERSAL' | 'CONTINUATION' | 'EXHAUSTION' | 'TRAP' | 'STUDY_DIVERGENCE';
+  studyStrength?: {
+    strong: 'CPP' | 'CSBDB';
+    weak: 'CPP' | 'CSBDB';
+  };
   coordinationScore: number;
   matchedBarTime: number;
   isClosedConfirmation: boolean;
-  invalidationLevel: number;
+  invalidationLevel: number | null;
   summary: string;
   pivots: {
     price: PivotPoint[];

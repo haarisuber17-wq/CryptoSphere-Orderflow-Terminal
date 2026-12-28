@@ -7680,6 +7680,7 @@ body { background: #080b0d; color: #d7e0de; font-family: var(--app-font-sans); }
 .pattern-alert-badges span { padding: 4px 6px; border: 1px solid #35454c; border-radius: 3px; color: #93a6a8; font: 700 8px var(--app-font-mono); }
 .pattern-alert-badges .pattern-bullish { border-color: #2f735e; background: #10261f; color: #78e1b8; }
 .pattern-alert-badges .pattern-bearish { border-color: #704348; background: #27191b; color: #ef9698; }
+.pattern-alert-badges .pattern-neutral { border-color: #59615a; background: #20231d; color: #d3ca8b; }
 .pattern-alert-popup p { margin: 10px 0; color: #aab9ba; font-size: 11px; line-height: 1.45; }
 .pattern-alert-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .pattern-alert-metrics div { display: grid; gap: 4px; padding: 7px; border: 1px solid #293942; border-radius: 4px; background: #0d141a; }
