@@ -103,6 +103,11 @@ import {
   type SwingLiquidity,
 } from "@/utils/orderflow";
 import { analyzeSwingOrderFlow } from "@/utils/swing-orderflow";
+import PatternAlertPopup from "@/components/alerts/PatternAlertPopup";
+import {
+  normalizeTimeframe,
+  useDivergenceAlerts,
+} from "@/hooks/useDivergenceAlerts";
 
 const timeframes = [
   "1m",
@@ -113,8 +118,11 @@ const timeframes = [
   "1h",
   "2h",
   "4h",
-  "1D",
-  "1W",
+  "6h",
+  "12h",
+  "1d",
+  "3d",
+  "1w",
   "1M",
 ];
 const fmt = (value: number | null | undefined, digits = 2) =>
@@ -4639,6 +4647,18 @@ function AppShell() {
     contractType,
     currentSymbolInfo?.contractSize ?? null,
   );
+  const divergenceTimeframe = normalizeTimeframe(interval);
+  const {
+    alerts: divergenceAlerts,
+    usedFallbackSubBars: divergenceUsedFallback,
+    acknowledge: acknowledgeDivergence,
+    muteTimeframe: muteDivergenceTimeframe,
+  } = useDivergenceAlerts(
+    symbol,
+    divergenceTimeframe,
+    candles,
+    [divergenceTimeframe],
+  );
   const publishLimitBoxValues = useCallback(
     (values: { symbol: string; buy: number | null; sell: number | null }) => {
       limitBoxValuesRef.current = values;
@@ -5819,6 +5839,16 @@ function AppShell() {
         asks={asks}
         trades={trades}
       />
+      {divergenceAlerts.slice(0, 1).map((alert) => (
+        <PatternAlertPopup
+          key={`${alert.id}:${divergenceUsedFallback}`}
+          alert={alert}
+          usedFallbackSubBars={divergenceUsedFallback}
+          onAcknowledge={acknowledgeDivergence}
+          onMuteTimeframe={muteDivergenceTimeframe}
+          onClose={acknowledgeDivergence}
+        />
+      ))}
     </main>
   );
 }
