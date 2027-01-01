@@ -38,6 +38,7 @@ import {
 } from "lucide-react";
 import AbsorptionVisualizer from "@/components/absorption-visualizer";
 import AbsorptionShieldOverlay from "@/components/absorption-shield-overlay";
+import AuctionDesk from "@/components/auction-desk";
 import DomVisualizer from "@/components/dom-visualizer";
 import {
   TradeSetupCard,
@@ -1006,6 +1007,12 @@ function ModuleRail() {
       number: "12",
       title: "Liquidation Heatmap",
       detail: "exchange force orders / CVD",
+    },
+    {
+      key: "auction-desk",
+      number: "13",
+      title: "Auction Desk",
+      detail: "market profile / simulated bids",
     },
   ];
   const focusModule = (key: string) =>
@@ -5295,6 +5302,12 @@ function AppShell() {
           expanded={overviewExpanded}
           onToggle={() => setOverviewExpanded((value) => !value)}
           onExplore={exploreLiveChart}
+        />
+        <AuctionDesk
+          symbol={symbol}
+          price={price}
+          candles={candles}
+          status={status}
         />
         <div className="terminal-body">
           <div className="main-grid">
